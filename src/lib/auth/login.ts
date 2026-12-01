@@ -58,7 +58,22 @@ export type LoginResult = { ok: true; userId: string } | { ok: false; reason: "m
  * password: an account that does not exist is checked against a throwaway hash, so the reply
  * does not come back faster and give away which emails have accounts.
  */
-export async function attemptLogin(email: string, password: string, address: string, now = Date.now()): Promise<LoginResult> {
+/**
+ * Sign-in names that stand for an email, from LOGIN_ALIASES ("name=email,name2=email2").
+ * Anything with an @ is already an email and passes through.
+ */
+export function resolveLogin(login: string, aliases = process.env.LOGIN_ALIASES ?? ""): string {
+  const name = login.trim().toLowerCase();
+  if (name.includes("@")) return name;
+  for (const pair of aliases.split(",")) {
+    const [alias, email] = pair.split("=").map((part) => part.trim().toLowerCase());
+    if (alias && email && alias === name) return email;
+  }
+  return name;
+}
+
+export async function attemptLogin(login: string, password: string, address: string, now = Date.now()): Promise<LoginResult> {
+  const email = resolveLogin(login);
   const emailKey = `email:${email.trim().toLowerCase()}`;
   const addressKey = `addr:${address}`;
   if (recent(addressKey, now).length >= MAX_PER_ADDRESS || recent(emailKey, now).length >= MAX_PER_EMAIL) {

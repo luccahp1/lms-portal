@@ -15,6 +15,8 @@ const PREVIEW_COOKIE = "lms_preview";
 const PREVIEW_SESSION_COOKIE = "lms_preview_session";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REMEMBERED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// Agency admins who tick "remember me" stay signed in until they log out.
+const ADMIN_REMEMBERED_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 // Without "remember me" the cookie dies with the browser, and the server
 // drops the session after this long even if the browser stays open.
 const BROWSER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -31,7 +33,9 @@ function cookieOptions(expires?: Date) {
 
 export async function startSession(userId: string, remember = true) {
   const token = randomToken();
-  const expiresAt = new Date(Date.now() + (remember ? REMEMBERED_TTL_MS : BROWSER_SESSION_TTL_MS));
+  const [user] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
+  const rememberedTtl = user?.role === "agency_admin" ? ADMIN_REMEMBERED_TTL_MS : REMEMBERED_TTL_MS;
+  const expiresAt = new Date(Date.now() + (remember ? rememberedTtl : BROWSER_SESSION_TTL_MS));
   await db.insert(sessions).values({ id: sha256(token), userId, expiresAt });
   (await cookies()).set(COOKIE, token, cookieOptions(remember ? expiresAt : undefined));
 }

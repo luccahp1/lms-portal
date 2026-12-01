@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { users } from "@/db/schema";
 import * as crypto from "@/lib/auth/crypto";
-import { attemptLogin, clientKey, resetLoginThrottle } from "@/lib/auth/login";
+import { attemptLogin, clientKey, resetLoginThrottle, resolveLogin } from "@/lib/auth/login";
 import { makeAgency, resetDb } from "./helpers";
 
 const PASSWORD = "a-long-password";
@@ -74,5 +74,15 @@ describe("whose address a sign-in counts against", () => {
     expect(clientKey(new Headers({ "cf-connecting-ip": "9.9.9.9", "x-forwarded-for": "1.2.3.4" }))).toBe("9.9.9.9");
     expect(clientKey(new Headers({ "x-forwarded-for": "1.2.3.4, 9.9.9.9" }))).toBe("9.9.9.9");
     expect(clientKey(new Headers())).toBe("local");
+  });
+});
+
+describe("signing in with a username", () => {
+  it("maps an alias to its email and passes emails through", () => {
+    const aliases = "lucca=admin@example.com, evan=evan@example.com";
+    expect(resolveLogin(" Lucca ", aliases)).toBe("admin@example.com");
+    expect(resolveLogin("evan", aliases)).toBe("evan@example.com");
+    expect(resolveLogin("Someone@Example.com", aliases)).toBe("someone@example.com");
+    expect(resolveLogin("nobody", aliases)).toBe("nobody");
   });
 });

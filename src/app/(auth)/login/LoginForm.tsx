@@ -9,8 +9,8 @@ export function LoginForm() {
   return (
     <form action={action} className="flex flex-col gap-4">
       <FormError message={state?.error} />
-      <Field label="Email">
-        <Input name="email" type="email" autoComplete="email" required />
+      <Field label="Email or username">
+        <Input name="email" type="text" autoComplete="username" required />
       </Field>
       <Field label="Password">
         <Input name="password" type="password" autoComplete="current-password" required />

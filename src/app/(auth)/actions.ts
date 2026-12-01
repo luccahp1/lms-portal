@@ -11,11 +11,11 @@ import { NotFoundError } from "@/lib/data/viewer";
 
 export type FormState = { error?: string } | undefined;
 
-const loginSchema = z.object({ email: z.string().trim().email(), password: z.string().min(1).max(200) });
+const loginSchema = z.object({ email: z.string().trim().min(1).max(200), password: z.string().min(1).max(200) });
 
 export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Enter your email and password." };
+  if (!parsed.success) return { error: "Enter your email or username and password." };
   const result = await attemptLogin(parsed.data.email, parsed.data.password, clientKey(await headers()));
   if (!result.ok) {
     return {
