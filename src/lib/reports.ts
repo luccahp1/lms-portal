@@ -166,3 +166,8 @@ export function reportMonths(since: string | null, today: string): string[] {
   for (let m = now; m >= since.slice(0, 7) && out.length < 24; m = shiftMonth(m, -1)) out.push(m);
   return out;
 }
+
+/** The month the Reports page opens on: the last full one, or this one when it's the only month. */
+export function defaultReportMonth(months: string[], today: string): string {
+  return months.find((m) => m < today.slice(0, 7)) ?? months[0]!;
+}

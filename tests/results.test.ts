@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StatRow } from "@/db/schema";
-import { change, channelOf, reportMonths, reportPeriods, summarise } from "@/lib/reports";
+import { change, channelOf, defaultReportMonth, reportMonths, reportPeriods, summarise } from "@/lib/reports";
 import { baselineStep, describeForecast, forecastKeyword, observedSlope } from "@/lib/forecast";
 import { balance } from "@/lib/data/invoices";
 
@@ -65,6 +65,9 @@ describe("reports", () => {
     expect(change(10, 0)).toBeNull();
     expect(reportMonths("2026-10-23", "2026-11-03")).toEqual(["2026-11", "2026-10"]);
     expect(reportMonths(null, "2026-11-03")).toEqual(["2026-11"]);
+    expect(defaultReportMonth(["2026-12", "2026-11", "2026-10"], "2026-12-01")).toBe("2026-11");
+    expect(defaultReportMonth(["2027-01", "2026-12"], "2027-01-15")).toBe("2026-12");
+    expect(defaultReportMonth(["2026-12"], "2026-12-01")).toBe("2026-12");
   });
 });
 

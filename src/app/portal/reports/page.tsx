@@ -3,7 +3,7 @@ import { requireClient } from "@/lib/auth/session";
 import { getSiteStats } from "@/lib/data/stats";
 import { listAiAnswers, listRankings } from "@/lib/data/rankings";
 import { listNotes } from "@/lib/data/updates";
-import { change, reportMonths, reportPeriods, shiftMonth, summarise } from "@/lib/reports";
+import { change, defaultReportMonth, reportMonths, reportPeriods, shiftMonth, summarise } from "@/lib/reports";
 import { formatDate, formatDateTime, formatMonthKey, lines, today } from "@/lib/format";
 import { Card, CardTitle, Empty, PageHeader, Pill } from "@/components/ui";
 import { BarList, DailyChart, positionText, rankMove, StatTile } from "@/components/features/Results";
@@ -29,7 +29,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   ]);
   const months = reportMonths(stats.since, now);
   const asked = (await searchParams).month;
-  const month = asked && months.includes(asked) ? asked : months[0]!;
+  const month = asked && months.includes(asked) ? asked : defaultReportMonth(months, now);
   const { current, previous, partial } = reportPeriods(month, now);
   const cur = summarise(stats.rows, current);
   const prev = summarise(stats.rows, previous);

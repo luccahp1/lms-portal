@@ -1,6 +1,12 @@
 # Handoff
 
-## 2026-11-24 (not deployed): Invoicing (Settled) as a paid add-on
+## 2026-12-01: Monthly reports open on last month
+
+`/portal/reports` without `?month=` now opens the last full month (`defaultReportMonth` in
+src/lib/reports.ts), so in December the client sees November instead of a few days of December.
+A client whose stats started this month still sees this month. Matches LMS Dash.
+
+## 2026-11-24 (deployed 2026-12-01 with 54262ec): Invoicing (Settled) as a paid add-on
 
 Lucca's direction: Settled should live in the client portal as a service clients unlock with a
 subscription, with the same look and motion as the standalone app. How it works: docs/settled.md.
