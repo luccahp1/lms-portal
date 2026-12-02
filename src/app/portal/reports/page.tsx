@@ -2,226 +2,243 @@ import Link from "next/link";
 import { requireClient } from "@/lib/auth/session";
 import { getSiteStats } from "@/lib/data/stats";
 import { listAiAnswers, listRankings } from "@/lib/data/rankings";
-import { listNotes } from "@/lib/data/updates";
-import { change, defaultReportMonth, reportMonths, reportPeriods, shiftMonth, summarise } from "@/lib/reports";
-import { formatDate, formatDateTime, formatMonthKey, lines, today } from "@/lib/format";
-import { Card, CardTitle, Empty, PageHeader, Pill } from "@/components/ui";
-import { BarList, DailyChart, positionText, rankMove, StatTile } from "@/components/features/Results";
+import { listNotes, listWorkLog } from "@/lib/data/updates";
+import { listReports } from "@/lib/data/monthly-reports";
+import { defaultReportMonth, pageName, reportMonths, reportPeriods, shiftMonth, summarise } from "@/lib/reports";
+import { formatDate, formatDateTime, formatMonthKey, today } from "@/lib/format";
+import { charts } from "@/lib/charts";
+import { Change, Count, KitCard, KitHead, KitTile, Svg } from "@/components/kit";
+import { Highlights } from "@/components/features/MonthlyReport";
+import { MonthlyNote } from "@/components/features/MonthlyNote";
+import { WorkLogList } from "@/components/features/WorkLogList";
+import { PrintButton } from "@/components/features/PrintButton";
 
 export const metadata = { title: "Monthly reports" };
 
-/** "/dry-van-trailer-rental" reads as "Dry van trailer rental"; the home page gets its own name. */
-function pageName(path: string) {
-  const slug = path.replace(/^\/+|\/+$/g, "").replace(/\.html$/, "");
-  if (!slug) return "Home page";
-  const words = slug.split("/").pop()!.replace(/[-_]+/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+function bars(rows: { name: string; n: number }[], unit: string) {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return charts.bars(rows.map((r) => ({ label: r.name, pct: (r.n / max) * 100, note: `${r.n} ${r.n === 1 ? unit.replace(/s$/, "") : unit}` })));
 }
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const viewer = await requireClient();
   const now = today();
-  const [stats, rankings, ai, notes] = await Promise.all([
+  const [stats, rankings, ai, notes, reports, work] = await Promise.all([
     getSiteStats(viewer),
     listRankings(viewer),
     listAiAnswers(viewer),
     listNotes(viewer),
+    listReports(viewer),
+    listWorkLog(viewer, undefined, 200),
   ]);
-  const months = reportMonths(stats.since, now);
+  const months = [...new Set([...reportMonths(stats.since, now), ...reports.map((r) => r.month)])].sort().reverse();
   const asked = (await searchParams).month;
   const month = asked && months.includes(asked) ? asked : defaultReportMonth(months, now);
+  const name = formatMonthKey(month);
+  const short = (m: string) => formatMonthKey(m).replace(/ \d{4}$/, "");
   const { current, previous, partial } = reportPeriods(month, now);
   const cur = summarise(stats.rows, current);
   const prev = summarise(stats.rows, previous);
-  const vs = partial ? `vs the same days last month` : `vs ${formatMonthKey(shiftMonth(month, -1))}`;
-  const hasPrev = !stats.since || previous.end >= stats.since;
-  const pct = (a: number, b: number) => (hasPrev ? change(a, b) : null);
+  const hasPrev = Boolean(stats.since && previous.end >= stats.since);
+  const pv = (n: number) => (hasPrev ? n : null);
+  const than = partial ? "the same days last month" : short(shiftMonth(month, -1));
+  const report = reports.find((r) => r.month === month);
   const note = notes.find((n) => n.month.slice(0, 7) === month);
+  const done = work.filter((w) => String(w.doneOn).slice(0, 7) === month);
+
+  const dayLabels = cur.series.map((d, i) =>
+    i === 0 || i === cur.series.length - 1 || i % 7 === 0
+      ? new Date(`${d.day}T12:00:00Z`).toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" })
+      : "",
+  );
 
   // Rankings: this month's position against last month's, falling back to the latest we have.
   const rankRows = rankings.map((k) => {
-    const byMonth = new Map(k.history.map((h) => [h.month, h.position]));
     const latest = k.history.filter((h) => h.month <= month).at(-1);
-    const curPos = byMonth.get(month) ?? latest?.position;
-    const prevPos = byMonth.get(shiftMonth(month, -1));
-    return { keyword: k.keyword, priority: k.priority, cur: curPos, asOf: latest?.month, move: rankMove(prevPos, byMonth.get(month)) };
+    const pos = k.history.find((h) => h.month === month)?.position ?? latest?.position;
+    const was = k.history.find((h) => h.month === shiftMonth(month, -1))?.position;
+    // Lower is better; 0 means not found in the first pages.
+    const mv =
+      pos === undefined || was === undefined || (!was && pos)
+        ? { dir: "flat", text: "new" }
+        : !pos
+          ? { dir: was ? "down" : "flat", text: was ? "out" : "same" }
+          : was === pos
+            ? { dir: "flat", text: "same" }
+            : { dir: was > pos ? "up" : "down", text: `${was > pos ? "↗" : "↘"} ${Math.abs(was - pos)}` };
+    return { keyword: k.keyword, pos, mv, asOf: latest?.month };
   });
-  const top3 = rankRows.filter((r) => r.cur && r.cur <= 3).length;
-  const top10 = rankRows.filter((r) => r.cur && r.cur <= 10).length;
+  const ranked = rankRows.filter((r) => r.pos !== undefined);
+  const pageOne = ranked.filter((r) => r.pos && r.pos <= 10).length;
 
+  // AI answers: share of questions each assistant names you in, that month or the latest before it.
   const aiMonth = ai.flatMap((q) => q.answers).filter((a) => a.month <= month).map((a) => a.month).sort().at(-1);
-  const aiChecks = aiMonth ? ai.flatMap((q) => q.answers.filter((a) => a.month === aiMonth)) : [];
-  const aiNamed = aiChecks.filter((a) => a.result !== "no").length;
+  const engines = [...new Set(ai.flatMap((q) => q.answers.map((a) => a.engine)))];
+  const rings = engines
+    .map((e) => {
+      const got = ai.map((q) => q.answers.find((a) => a.month === aiMonth && a.engine === e)?.result).filter(Boolean);
+      const named = got.filter((r) => r !== "no").length;
+      return got.length ? charts.ring((named / got.length) * 100, e, `${named}/${got.length}`) : "";
+    })
+    .filter(Boolean);
 
   return (
     <>
-      <PageHeader
-        title="Monthly reports"
-        subtitle={`${formatMonthKey(month)}${partial ? " so far" : ""}: how your website and search results did.`}
+      <KitHead
+        kicker={partial ? "Monthly report · so far" : "Monthly report"}
+        title={name}
+        sub={
+          report
+            ? `Ready ${formatDate(report.publishedAt)}. How your website, Google rankings and AI answers did, in one page.`
+            : partial
+              ? `${name} so far. Your full report comes out on the 1st.`
+              : "How your website, Google rankings and AI answers did, in one page."
+        }
         actions={
-          <nav aria-label="Report month" className="flex flex-wrap gap-1.5">
-            {months.slice(0, 6).map((m) => (
-              <Link
-                key={m}
-                href={`/portal/reports?month=${m}`}
-                aria-current={m === month ? "page" : undefined}
-                className={`rounded-lg border px-3 py-1.5 text-[13px] font-medium ${
-                  m === month ? "border-accent bg-accent text-white" : "border-line-strong bg-surface hover:bg-subtle"
-                }`}
-              >
-                {formatMonthKey(m).replace(/ \d{4}$/, "")}
-              </Link>
-            ))}
-          </nav>
+          <>
+            <nav aria-label="Report month" className="flex flex-wrap gap-1.5 print:hidden">
+              {months.slice(0, 6).map((m) => (
+                <Link key={m} href={`/portal/reports?month=${m}`} aria-current={m === month ? "page" : undefined} className={`k-btn k-btn--sm ${m === month ? "k-btn--pri" : ""}`}>
+                  {short(m)}
+                </Link>
+              ))}
+            </nav>
+            <PrintButton />
+          </>
         }
       />
 
-      {!stats.connected && (
-        <Card>
-          <Empty>Website analytics aren’t connected yet. We’ll switch them on as soon as your site is live.</Empty>
-        </Card>
-      )}
+      <div className="k-grid">
+        {report && report.data.highlights.length > 0 && (
+          <KitCard c="jay" icon="report" title="The short version" sub={`${name} at a glance`} span="k-s12" still>
+            <Highlights items={report.data.highlights} />
+          </KitCard>
+        )}
 
-      {stats.connected && (
-        <>
-          <div className="k-tiles">
-            <StatTile label="Visitors" value={String(cur.visits)} change={pct(cur.visits, prev.visits)} changeLabel={vs} />
-            <StatTile label="Pages viewed" value={String(cur.views)} change={pct(cur.views, prev.views)} changeLabel={vs} />
-            <StatTile label="Leads" value={String(cur.leads)} change={pct(cur.leads, prev.leads)} changeLabel={vs} />
-            <StatTile
-              label="Visitors who got in touch"
-              value={cur.visits ? `${((100 * cur.leads) / cur.visits).toFixed(1)}%` : "—"}
-            />
-          </div>
-
-          <Card>
-            <CardTitle>Visits per day</CardTitle>
-            {cur.visits === 0 ? <Empty>No visits counted in this period yet.</Empty> : <DailyChart series={cur.series} />}
-            <p className="mt-3 text-xs text-muted">
-              Counted by your own website without cookies or personal data.
-              {stats.fetchedAt && ` Updated ${formatDateTime(stats.fetchedAt)}, refreshed every hour.`}
-              {stats.error && " The latest refresh didn’t go through; these are the last numbers we have."}
-            </p>
-          </Card>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card>
-              <CardTitle>How people got in touch</CardTitle>
-              <ul className="flex flex-col">
-                {[
-                  { label: "Phone calls (taps on your number)", n: cur.calls, p: prev.calls },
-                  { label: "Quote requests", n: cur.quotes, p: prev.quotes },
-                  { label: "Emails", n: cur.emails, p: prev.emails },
-                  { label: "Taps on Get directions", n: cur.directions, p: prev.directions },
-                ].map((r) => (
-                  <li key={r.label} className="flex items-center justify-between gap-3 border-t border-subtle py-2.5 first:border-t-0">
-                    <span>{r.label}</span>
-                    <span className="font-semibold">{r.n}</span>
-                  </li>
-                ))}
-              </ul>
-              {cur.services.length > 0 && (
-                <>
-                  <h3 className="mt-4 mb-2 text-[13px] font-semibold text-muted">Quotes by service</h3>
-                  <BarList rows={cur.services} unit="" />
-                </>
-              )}
-            </Card>
-            <Card>
-              <CardTitle>Where visitors came from</CardTitle>
-              {cur.channels.length === 0 ? (
-                <Empty>Nothing yet.</Empty>
+        <KitCard c="forest" icon="web" title="Your website" sub={partial ? `${name} so far, against ${than}` : `${name}, against ${than}`} span="k-s12">
+          {stats.connected ? (
+            <>
+              <div className="k-tiles">
+                <KitTile label="Visits" delta={<Change cur={cur.visits} prev={pv(prev.visits)} />}>
+                  <Count value={cur.visits} />
+                </KitTile>
+                <KitTile label="Pages viewed" delta={<Change cur={cur.views} prev={pv(prev.views)} />}>
+                  <Count value={cur.views} />
+                </KitTile>
+                <KitTile label="Leads" delta={<Change cur={cur.leads} prev={pv(prev.leads)} />}>
+                  <Count value={cur.leads} />
+                </KitTile>
+                <KitTile label="Visitors who got in touch">
+                  {cur.visits ? <Count value={(100 * cur.leads) / cur.visits} format="dec1" suf="%" /> : "—"}
+                </KitTile>
+              </div>
+              {cur.visits ? (
+                <Svg html={charts.area(cur.series.map((d) => d.visits), { h: 170, labels: dayLabels, second: cur.series.map((d) => d.leads), label: "Visits and leads per day" })} />
               ) : (
-                <BarList rows={cur.channels.map((c) => ({ name: c.label, n: c.visits }))} unit="visits" />
+                <p className="k-note">No visits counted in this period yet.</p>
               )}
-            </Card>
-            <Card>
-              <CardTitle>Most viewed pages</CardTitle>
-              {cur.pages.length === 0 ? (
-                <Empty>Nothing yet.</Empty>
-              ) : (
-                <BarList rows={cur.pages.map((p) => ({ name: pageName(p.name), n: p.n }))} unit="views" />
-              )}
-            </Card>
-          </div>
-        </>
-      )}
+              <p className="k-note">
+                Visits per day, leads underneath. Counted by your own website without cookies or personal data.
+                {stats.fetchedAt && ` Updated ${formatDateTime(stats.fetchedAt)}.`}
+                {stats.error && " The latest refresh didn’t go through; these are the last numbers we have."}
+              </p>
+            </>
+          ) : (
+            <p className="k-note">Website analytics aren’t connected yet. We’ll switch them on as soon as your site is live.</p>
+          )}
+        </KitCard>
 
-      <Card>
-        <CardTitle action={<Link href="/portal/rankings" className="font-medium text-accent hover:underline">Forecast</Link>}>
-          Google rankings
-        </CardTitle>
-        {rankRows.length === 0 ? (
-          <Empty>We’re setting up the searches we track for you.</Empty>
-        ) : (
+        {stats.connected && (
           <>
-            <p className="mb-3 text-[14px] text-muted">
-              {top3} of {rankRows.length} searches in the top 3, {top10} on the first page of Google.
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px] border-collapse text-[14px]">
-                <thead>
-                  <tr className="text-left text-xs tracking-wide text-muted uppercase">
-                    <th className="py-2 pr-3 font-semibold">Search</th>
-                    <th className="px-3 py-2 font-semibold">Position</th>
-                    <th className="py-2 pl-3 text-right font-semibold">Since last month</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rankRows.map((r) => (
-                    <tr key={r.keyword} className="border-t border-subtle">
-                      <td className="py-2.5 pr-3">{r.keyword}</td>
-                      <td className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                        {positionText(r.cur)}
-                        {r.asOf && r.asOf !== month && (
-                          <span className="ml-1 text-xs font-normal text-muted">({formatMonthKey(r.asOf).replace(/ \d{4}$/, "")})</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 pl-3 text-right">{r.move ? <Pill tone={r.move.tone}>{r.move.text}</Pill> : <span className="text-muted">—</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <KitCard c="coral" icon="chat" title="How people got in touch" sub={`${cur.leads} ${cur.leads === 1 ? "lead" : "leads"}`} span="k-s4">
+              <div className="k-tiles">
+                <KitTile label="Phone calls" delta={<Change cur={cur.calls} prev={pv(prev.calls)} />}>
+                  <Count value={cur.calls} />
+                </KitTile>
+                <KitTile label="Quotes" delta={<Change cur={cur.quotes} prev={pv(prev.quotes)} />}>
+                  <Count value={cur.quotes} />
+                </KitTile>
+                <KitTile label="Emails">
+                  <Count value={cur.emails} />
+                </KitTile>
+                <KitTile label="Directions">
+                  <Count value={cur.directions} />
+                </KitTile>
+              </div>
+              {cur.services.length > 0 && <Svg html={bars(cur.services, "")} />}
+            </KitCard>
+            <KitCard c="amber" icon="home" title="Where visitors came from" sub="by visits" span="k-s4">
+              {cur.channels.length ? (
+                <Svg html={bars(cur.channels.map((c) => ({ name: c.label, n: c.visits })), "visits")} />
+              ) : (
+                <p className="k-note">Nothing yet.</p>
+              )}
+            </KitCard>
+            <KitCard c="forest" icon="file" title="Most viewed pages" sub="by views" span="k-s4">
+              {cur.pages.length ? (
+                <Svg html={bars(cur.pages.slice(0, 6).map((p) => ({ name: pageName(p.name), n: p.n })), "views")} />
+              ) : (
+                <p className="k-note">Nothing yet.</p>
+              )}
+            </KitCard>
           </>
         )}
-      </Card>
 
-      {aiChecks.length > 0 && (
-        <Card>
-          <CardTitle>AI assistants</CardTitle>
-          <p className="text-[14px]">
-            We asked ChatGPT, Google’s AI answers and others the questions your customers ask. In{" "}
-            {formatMonthKey(aiMonth!)}, you were named in <strong>{aiNamed}</strong> of {aiChecks.length} answers.
-          </p>
-        </Card>
-      )}
+        <KitCard
+          c="violet"
+          icon="rank"
+          title="Google rankings"
+          sub={rankings.length ? `${rankings.length} tracked ${rankings.length === 1 ? "search" : "searches"}` : "being set up"}
+          span={rings.length ? "k-s8" : "k-s12"}
+          go="/portal/rankings"
+        >
+          {ranked.length ? (
+            <div className="grid gap-5 md:grid-cols-[200px_minmax(0,1fr)] md:items-center">
+              <Svg
+                html={charts.gauge(
+                  (pageOne / ranked.length) * 100,
+                  "On page one",
+                  `${charts.count(pageOne, { tag: "tspan" })}<tspan class="of" dx="4">/${ranked.length}</tspan>`,
+                )}
+              />
+              <div>
+                {ranked
+                  .sort((a, b) => (a.pos || 99) - (b.pos || 99))
+                  .map((k) => (
+                    <div className="k-rank" key={k.keyword}>
+                      <span className="k-rank__q">
+                        {k.keyword}
+                        {k.asOf && k.asOf !== month && <small className="text-muted"> ({short(k.asOf)})</small>}
+                      </span>
+                      <span className="k-rank__pos">{k.pos && k.pos <= 30 ? `#${k.pos}` : "30+"}</span>
+                      <span className={`k-rank__mv k-${k.mv.dir}`}>{k.mv.text}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          ) : (
+            <p className="k-note">We’re setting up the searches we track for you.</p>
+          )}
+        </KitCard>
 
-      {note && (
-        <Card>
-          <CardTitle>From us, {formatMonthKey(month)}</CardTitle>
-          <div className="grid gap-5 md:grid-cols-3">
-            {[
-              { title: "Wins", body: note.wins },
-              { title: "What we worked on", body: note.workingOn },
-              { title: "Next month", body: note.nextMonth },
-            ]
-              .filter((s) => s.body)
-              .map((s) => (
-                <div key={s.title}>
-                  <h3 className="mb-1.5 text-[13px] font-semibold text-muted">{s.title}</h3>
-                  <ul className="list-disc pl-5 text-[14px]">
-                    {lines(s.body).map((l) => (
-                      <li key={l}>{l}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+        {rings.length > 0 && (
+          <KitCard c="violet" icon="chat" title="AI answers" sub={`Does the assistant name you? ${aiMonth ? short(aiMonth) : ""}`} span="k-s4">
+            <Svg className="k-rings" html={rings.join("")} />
+          </KitCard>
+        )}
+
+        <KitCard c="jay" icon="history" title="What we did this month" sub={done.length ? `${done.length} ${done.length === 1 ? "update" : "updates"}` : name} span="k-s12">
+          {done.length ? <WorkLogList entries={done} /> : <p className="k-note">Nothing logged for {name} yet.</p>}
+        </KitCard>
+
+        {note && (
+          <div className="k-s12 k-reveal">
+            <MonthlyNote note={note} agencyName="us" />
           </div>
-        </Card>
-      )}
+        )}
+      </div>
 
-      {stats.since && <p className="text-xs text-muted">Counting since {formatDate(stats.since)}.</p>}
+      {stats.since && <p className="k-note mt-4">Counting since {formatDate(stats.since)}.</p>}
     </>
   );
 }

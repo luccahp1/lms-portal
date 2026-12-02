@@ -18,6 +18,8 @@ import { charts } from "@/lib/charts";
 import { Change, Count, Delta, KitCard, KitHead, KitIcon, KitPill, KitTile, Svg, type PillTone } from "@/components/kit";
 import { ButtonLink } from "@/components/ui";
 import { MonthlyNote } from "@/components/features/MonthlyNote";
+import { MonthlyReportCard } from "@/components/features/MonthlyReport";
+import { listReports } from "@/lib/data/monthly-reports";
 import { WorkLogList } from "@/components/features/WorkLogList";
 
 // The same section cards LMS Dash shows on this client's Overview (app/static/client.js),
@@ -41,7 +43,7 @@ function lastMonths(now: string, n = 6) {
 
 export default async function PortalOverview() {
   const viewer = await requireClient();
-  const [agency, client, intake, note, workLog, requests, messages, files, invoices, todos, stats, rankings, ai] = await Promise.all([
+  const [agency, client, intake, note, workLog, requests, messages, files, invoices, todos, stats, rankings, ai, reports] = await Promise.all([
     getAgency(viewer),
     getClient(viewer),
     getIntake(viewer),
@@ -55,8 +57,10 @@ export default async function PortalOverview() {
     getSiteStats(viewer),
     listRankings(viewer),
     listAiAnswers(viewer),
+    listReports(viewer),
   ]);
   const now = today();
+  const report = reports[0];
   const firstName = viewer.name.split(" ")[0];
 
   // Website, last 30 days against the 30 before.
@@ -144,6 +148,7 @@ export default async function PortalOverview() {
             hasSite={hasSite}
           />
         )}
+        {report && <MonthlyReportCard report={report} now={new Date()} />}
         <KitCard c="forest" icon="web" title="Your website" sub="last 30 days" span="k-s8" go="/portal/reports">
           {stats.connected ? (
             <>

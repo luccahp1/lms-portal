@@ -1,5 +1,33 @@
 # Handoff
 
+## 2026-12-02: Monthly reports publish themselves on the 1st
+
+Checked first: nothing sent a report on the 1st. There was no job anywhere (no timer on
+luccaserver, nothing in the portal or Dash), and Maple's only update was the Nov 16 note.
+
+- **`monthly_reports`** (migration 0015, on the live-notify trigger): one frozen snapshot per
+  client per month (`src/lib/monthly-report.ts`): visits, views, leads, calls, quotes, emails,
+  directions, the month before, top pages, sources, rankings (top 3, page one, moved up, best),
+  AI answers, that month's work log, and 3 to 7 plain-English highlights. `emailed_at` is left
+  for the client email job to fill.
+- **Publishing**: the hourly job in `src/instrumentation-node.ts` refreshes stats, then
+  `publishDueReports()` publishes last month's report for every client with site counts or tracked
+  searches that doesn't have one yet. So it goes out in the first hour of the 1st, or the first
+  hour the server is up after it; never twice. If the client's site can't be reached on the 1st it
+  waits for the next hour; from the 2nd on it uses the last stored counts. `MONTHLY_REPORTS=off`
+  turns it off. Logs: `journalctl -u lms-portal | grep "monthly report"`.
+- **MCP**: `monthly_report_status` (is last month out for everyone), `list_monthly_reports`,
+  `publish_monthly_report { clientId, month, replace }` (rebuild after fixing rankings or the log).
+- **Client side**: Overview gets a "Your November report" card at the top (highlights, four
+  numbers, New for a week, Read the full report). Reports moved to the kit look: the short version,
+  website tiles and a visits + leads chart, how people got in touch, sources, top pages, rankings
+  gauge and moves, AI answer rings, what we did this month, the monthly note, and Save as PDF
+  (print styles in `globals.css`). `features/Results.tsx` is down to `positionText`.
+- Checks: typecheck, lint (the one old warning), 160 tests (6 new in
+  `tests/monthly-reports.test.ts`), seeded local portal at 1440 and 375 px, no console errors.
+- **Deploy** (ask Lucca first): migration 0015, then the first hourly run 30 s after start
+  publishes November for Maple. Reconnect the `lms-portal` MCP client for the new tools.
+
 ## 2026-12-02: Autopay (not deployed)
 
 Lucca's direction: clients connect a card or bank once, get charged automatically around the 15th,

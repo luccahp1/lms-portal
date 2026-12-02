@@ -13,6 +13,7 @@ import {
   boolean,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { ReportSnapshot } from "@/lib/monthly-report";
 
 // Tenancy: every row belongs to an agency. Client-owned rows also carry client_id.
 // All reads/writes go through src/lib/data, which always filters by these columns.
@@ -184,6 +185,24 @@ export const monthlyNotes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("monthly_notes_client_month_idx").on(t.clientId, t.month)],
+);
+
+// The report a client gets on the 1st for the month that just ended: a frozen snapshot of
+// that month's numbers (src/lib/monthly-report.ts). Published by the hourly job in
+// src/instrumentation-node.ts; emailed_at is for the client email job.
+export const monthlyReports = pgTable(
+  "monthly_reports",
+  {
+    id: id(),
+    agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    // First day of the month the report covers.
+    month: date("month").notNull(),
+    data: jsonb("data").$type<ReportSnapshot>().notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("monthly_reports_client_month_idx").on(t.clientId, t.month)],
 );
 
 export const workLog = pgTable(

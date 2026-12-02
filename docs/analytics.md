@@ -9,6 +9,15 @@ comes from.
 | Google positions per search and month | LMS Dash (typed in there) | Dash calls the `sync_rankings` MCP tool | When Dash saves, plus its resync |
 | AI answer checks (ChatGPT, Google AI, ...) | LMS Dash | `sync_ai_answers` | Same |
 | "From us" text in the report | Monthly note | `upsert_monthly_note` or the admin Updates tab | When written |
+| The published report (highlights, frozen numbers, Overview card) | All of the above, last month | `publishDueReports()` from the hourly job, or `publish_monthly_report` | Once, in the first hour of the 1st |
+
+## The report on the 1st
+
+Every hour the portal refreshes the counts and then publishes last month's report for any client
+with site counts or tracked searches that doesn't have one (`src/lib/data/monthly-reports.ts`).
+The report is a snapshot in `monthly_reports.data` (`src/lib/monthly-report.ts`, tested in
+`tests/monthly-reports.test.ts`). Fix a wrong one with `publish_monthly_report { replace: true }`.
+Check it went out with `monthly_report_status`.
 
 ## Connecting a client site
 

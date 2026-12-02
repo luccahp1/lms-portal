@@ -54,3 +54,27 @@ h3 {
   outline: 2px solid var(--forest);
   outline-offset: 2px;
 }
+
+/* Reports print as a clean page ("Save as PDF"): no menu, top band or buttons. */
+@media print {
+  .k-band,
+  .k-side,
+  .k-go,
+  .k-scrim {
+    display: none !important;
+  }
+  .k-shell,
+  .k-main {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .k-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+  .k-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

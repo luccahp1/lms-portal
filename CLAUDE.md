@@ -61,3 +61,5 @@ Tests need a real Postgres: see the Gotchas in HANDOFF.md for the embedded-postg
   to `/portal/invoicing/api/*` (the proxy), which uses the client's `clients.settled_api_key`: never select that
   column for a page. Switch it with MCP `set_client_invoicing`. `.stl` must not get `overflow: hidden` (breaks the
   sticky section bar); use `clip`.
+- Monthly reports publish themselves on the 1st from the hourly job (`publishDueReports`, src/lib/data/monthly-reports.ts).
+  A published month is frozen: change it with MCP `publish_monthly_report` and `replace: true`, never by editing rows.

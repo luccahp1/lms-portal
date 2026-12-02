@@ -8,6 +8,7 @@ import * as requestsData from "@/lib/data/requests";
 import * as messagesData from "@/lib/data/messages";
 import * as filesData from "@/lib/data/files";
 import * as updatesData from "@/lib/data/updates";
+import * as monthlyReportsData from "@/lib/data/monthly-reports";
 import * as invoicesData from "@/lib/data/invoices";
 import * as paymentsData from "@/lib/data/payments";
 import * as onlinePayData from "@/lib/data/online-pay";
@@ -265,6 +266,32 @@ export const tools: Tool[] = [
       await updatesData.upsertNote(viewer, clientId, input);
       return updatesData.getLatestNote(viewer, clientId);
     },
+  }),
+  tool({
+    name: "monthly_report_status",
+    description:
+      "Whether each client's monthly report for last month is out. Reports publish by themselves on the 1st (hourly job in the portal); use this to check.",
+    input: noInput,
+    readOnly: true,
+    run: (viewer) => monthlyReportsData.reportStatus(viewer),
+  }),
+  tool({
+    name: "list_monthly_reports",
+    description: "A client's published monthly reports (frozen numbers and highlights), newest first.",
+    input: z.object({ clientId }),
+    readOnly: true,
+    run: (viewer, { clientId }) => monthlyReportsData.listReports(viewer, clientId),
+  }),
+  tool({
+    name: "publish_monthly_report",
+    description:
+      "Publish a client's monthly report for a month now (the client sees it on Overview and Reports). replace: rebuild one that is already out, e.g. after fixing rankings or the work log.",
+    input: z.object({
+      clientId,
+      month: z.string().regex(/^\d{4}-\d{2}$/, "Use YYYY-MM"),
+      replace: z.boolean().default(false),
+    }),
+    run: (viewer, { clientId, month, replace }) => monthlyReportsData.publishReport(viewer, clientId, month, replace),
   }),
   tool({
     name: "list_work_log",

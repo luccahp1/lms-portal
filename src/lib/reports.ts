@@ -42,6 +42,14 @@ export function channelOf(host: string): string {
   return "other";
 }
 
+/** "/dry-van-trailer-rental" reads as "Dry van trailer rental"; the home page gets its own name. */
+export function pageName(path: string) {
+  const slug = path.replace(/^\/+|\/+$/g, "").replace(/\.html$/, "");
+  if (!slug) return "Home page";
+  const words = slug.split("/").pop()!.replace(/[-_]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export type Period = { start: string; end: string };
 
 export type Summary = {

@@ -1,4 +1,5 @@
 import { refreshAllStats } from "@/lib/stats/refresh";
+import { publishDueReports } from "@/lib/data/monthly-reports";
 import { closeAllStreams } from "@/lib/live/hub";
 import { runAutopay } from "@/lib/data/autopay";
 
@@ -8,14 +9,21 @@ process.once("SIGTERM", closeAllStreams);
 process.once("SIGINT", closeAllStreams);
 
 // Refreshes every client's site stats hourly, so the Reports page reads a fresh stored copy
-// instead of calling the client's site on each view. Production only; STATS_REFRESH=off skips it.
+// instead of calling the client's site on each view, then publishes last month's report for
+// any client still missing it (so on the 1st, or the first hour the server is up after it).
+// Production only; STATS_REFRESH=off skips both, MONTHLY_REPORTS=off skips the reports.
 
 const HOUR_MS = 60 * 60 * 1000;
 
 if (process.env.NODE_ENV === "production" && process.env.STATS_REFRESH !== "off") {
-  const run = () => refreshAllStats().catch((err) => console.error("hourly stats refresh failed", err));
-  setTimeout(run, 30_000);
-  setInterval(run, HOUR_MS);
+  const run = async () => {
+    await refreshAllStats().catch((err) => console.error("hourly stats refresh failed", err));
+    if (process.env.MONTHLY_REPORTS !== "off") {
+      await publishDueReports().catch((err) => console.error("monthly reports failed", err));
+    }
+  };
+  setTimeout(() => void run(), 30_000);
+  setInterval(() => void run(), HOUR_MS);
 }
 
 // Autopay charges each invoice the day before it is due (docs/autopay.md). Hourly, so a server that
