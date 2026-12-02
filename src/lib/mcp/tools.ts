@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requestStatus, invoiceStatus } from "@/db/schema";
-import type { Viewer } from "@/lib/data/viewer";
+import { assertAdmin, type Viewer } from "@/lib/data/viewer";
 import * as clientsData from "@/lib/data/clients";
 import * as dashboardSso from "@/lib/data/dashboard-sso";
 import * as settledData from "@/lib/data/settled";
@@ -11,6 +11,7 @@ import * as updatesData from "@/lib/data/updates";
 import * as invoicesData from "@/lib/data/invoices";
 import * as paymentsData from "@/lib/data/payments";
 import * as onlinePayData from "@/lib/data/online-pay";
+import * as autopayData from "@/lib/data/autopay";
 import * as signupsData from "@/lib/data/signups";
 import * as statsData from "@/lib/data/stats";
 import * as rankingsData from "@/lib/data/rankings";
@@ -512,6 +513,29 @@ export const tools: Tool[] = [
       limit: z.number().int().min(1).max(500).default(200),
     }),
     run: async (viewer, args) => onlinePayData.listOnlinePayments(viewer, args),
+  }),
+  tool({
+    name: "list_autopay",
+    description:
+      "Clients' autopay (a card or bank account saved with Stripe, charged automatically the day before each invoice is due). status: active (charging), verifying (bank account being confirmed), setting_up (Stripe page open), off. LMS Dash takes 5% off the monthly invoice of each client with status active when it starts that invoice.",
+    input: z.object({ clientId: clientId.optional() }),
+    run: async (viewer, args) => autopayData.listAutopay(viewer, args),
+  }),
+  tool({
+    name: "turn_off_autopay",
+    description: "Turn a client's autopay off and remove their saved card or bank account from Stripe. Their 5% discount ends from the next monthly invoice.",
+    input: z.object({ clientId }),
+    run: async (viewer, { clientId: cid }) => autopayData.turnOffAutopay(viewer, cid),
+  }),
+  tool({
+    name: "run_autopay",
+    description:
+      "Charge now whatever autopay would charge on its next hourly run: each sent invoice with something left on it whose autopay day (the day before it is due) has come, for clients with autopay on. Never charges an invoice twice. Returns what it charged.",
+    input: z.object({ clientId: clientId.optional() }),
+    run: async (viewer, { clientId: cid }) => {
+      assertAdmin(viewer);
+      return autopayData.runAutopay(new Date(), { agencyId: viewer.agencyId, clientId: cid });
+    },
   }),
   tool({
     name: "set_payment_instructions",

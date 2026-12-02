@@ -13,7 +13,7 @@
  * Until step 3 the client sees "Received, processing" and cannot pay the same invoice again.
  *
  * Three ways the portal hears about a Checkout page, all landing in `applyCheckout`, which does
- * nothing the second time: Stripe's webhook (/api/pay/stripe), the return page
+ * nothing the second time: Stripe's webhook (/api/pay/stripe, ./stripe-events.ts), the return page
  * (/portal/billing?session=...), and an admin reading `list_online_payments`.
  *
  * Ported from mikedash (src/lib/invoice-pay.ts). Same rules: the amount comes from the database,
@@ -24,7 +24,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, invoices, onlinePayments, stripeEvents } from "@/db/schema";
+import { clients, invoices, onlinePayments } from "@/db/schema";
 import { TIME_ZONE } from "@/lib/format";
 import { createCheckout, expireCheckout, getCheckout, stripeConfig, stripeConfigured, stripeTestMode, type CheckoutSession } from "@/lib/stripe";
 import { notifyDashActivity } from "@/lib/webhook";
@@ -56,16 +56,16 @@ function dayOf(at: Date): string {
   return at.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
 }
 
-function overlaps(a: string[], b: string[]): boolean {
+export function overlaps(a: string[], b: string[]): boolean {
   return a.some((n) => b.includes(n));
 }
 
 /** Money is in (or on its way) and Dash has not sent it back yet: the invoices it covers can't be paid again. */
-function inFlight(p: Pick<OnlinePayment, "status" | "recordedAt">): boolean {
+export function inFlight(p: Pick<OnlinePayment, "status" | "recordedAt">): boolean {
   return p.status === "processing" || p.status === "held" || (p.status === "paid" && !p.recordedAt);
 }
 
-function tell(p: Pick<OnlinePayment, "id" | "clientId">, status: string) {
+export function tell(p: Pick<OnlinePayment, "id" | "clientId">, status: string) {
   notifyDashActivity("payment.updated", p.clientId, { paymentId: p.id, status });
 }
 
@@ -111,18 +111,7 @@ export async function startCheckout(
   if (mine.some((p) => inFlight(p) && (kind === "balance" || p.kind === "balance" || overlaps(p.invoiceNumbers, numbers)))) {
     return { ok: false, error: "busy" };
   }
-  for (const p of mine.filter((r) => r.status === "open" && r.sessionId)) {
-    const before = await getCheckout(p.sessionId!);
-    if (before.ok) {
-      const outcome = await applyCheckout(before.data, "return");
-      if (outcome === "paid" || outcome === "processing") return { ok: false, error: "busy" };
-      if (before.data.status === "open") await expireCheckout(p.sessionId!);
-    }
-    await db
-      .update(onlinePayments)
-      .set({ status: "expired", updatedAt: new Date() })
-      .where(and(eq(onlinePayments.id, p.id), eq(onlinePayments.status, "open")));
-  }
+  if (await closeOpenPages(mine)) return { ok: false, error: "busy" };
 
   const cfg = stripeConfig()!;
   const [row] = await db
@@ -156,6 +145,31 @@ export async function startCheckout(
   return { ok: true, url: made.data.url };
 }
 
+/**
+ * Close the client's payment pages that are still open, asking Stripe about each first: it may
+ * have been paid a moment ago in another tab. True when one turned out paid (or a debit started),
+ * so whatever was about to be charged is already on its way.
+ */
+export async function closeOpenPages(rows: OnlinePayment[]): Promise<boolean> {
+  let paid = false;
+  for (const p of rows.filter((r) => r.status === "open" && r.sessionId)) {
+    const before = await getCheckout(p.sessionId!);
+    if (before.ok) {
+      const outcome = await applyCheckout(before.data, "return");
+      if (outcome === "paid" || outcome === "processing") {
+        paid = true;
+        continue;
+      }
+      if (before.data.status === "open") await expireCheckout(p.sessionId!);
+    }
+    await db
+      .update(onlinePayments)
+      .set({ status: "expired", updatedAt: new Date() })
+      .where(and(eq(onlinePayments.id, p.id), eq(onlinePayments.status, "open")));
+  }
+  return paid;
+}
+
 /* ── Hearing back ────────────────────────────────────────────────────── */
 
 export type CheckoutSource =
@@ -166,15 +180,9 @@ export type CheckoutSource =
   | "checkout.session.expired";
 export type CheckoutOutcome = "paid" | "processing" | "failed" | "open" | "expired" | "held" | "ignored";
 
-const STRIPE_EVENTS: readonly CheckoutSource[] = [
-  "checkout.session.completed",
-  "checkout.session.async_payment_succeeded",
-  "checkout.session.async_payment_failed",
-  "checkout.session.expired",
-];
 
 /** Money came in that must not reach Dash. Kept with the reason, for a refund in Stripe. */
-async function hold(row: OnlinePayment, ref: string, problem: string): Promise<CheckoutOutcome> {
+export async function hold(row: OnlinePayment, ref: string, problem: string): Promise<CheckoutOutcome> {
   const changed = await db
     .update(onlinePayments)
     .set({ status: "held", ref, problem, paidAt: new Date(), updatedAt: new Date() })
@@ -245,6 +253,18 @@ export async function applyCheckout(session: CheckoutSession, source: CheckoutSo
     return "processing";
   }
 
+  const method = row.status === "processing" || source === "checkout.session.async_payment_succeeded" ? "Bank debit" : "Card";
+  return settle(row, paymentRef, method);
+}
+
+/**
+ * Money is in for this online payment: mark it paid, unless what it paid for is gone (invoice
+ * withdrawn or already paid, or another payment covers it), in which case it is held for a
+ * refund. Shared by the Pay buttons and autopay. Does nothing the second time.
+ */
+export async function settle(row: OnlinePayment, paymentRef: string, method: string): Promise<CheckoutOutcome> {
+  const now = new Date();
+  if (row.status === "held") return "held";
   if (row.status === "paid") {
     // A repeat. A second Stripe payment on the same page would be worth knowing about.
     if (row.ref && paymentRef && row.ref !== paymentRef) {
@@ -277,7 +297,6 @@ export async function applyCheckout(session: CheckoutSession, source: CheckoutSo
   const twice = others.find((p) => p.id !== row.id && (row.kind === "balance" || p.kind === "balance" || overlaps(p.invoiceNumbers, row.invoiceNumbers)));
   if (twice) return hold(row, paymentRef, `Paid twice: ${twice.ref} already covers this. Refund ${paymentRef} in Stripe.`);
 
-  const method = row.status === "processing" || source === "checkout.session.async_payment_succeeded" ? "Bank debit" : "Card";
   const changed = await db
     .update(onlinePayments)
     .set({ status: "paid", method, ref: paymentRef, problem: "", paidAt: now, updatedAt: now })
@@ -285,32 +304,6 @@ export async function applyCheckout(session: CheckoutSession, source: CheckoutSo
     .returning({ id: onlinePayments.id });
   if (changed.length) tell(row, "paid");
   return "paid";
-}
-
-/**
- * A Stripe event, once. Stripe retries until it gets a 2xx and can send one event twice, so the
- * event id is written first and a repeat stops there. If applying it throws, the id is removed
- * again so Stripe's retry is not taken for a repeat.
- */
-export async function handleStripeEvent(event: { id?: string; type?: string; data?: { object?: unknown } }): Promise<CheckoutOutcome | "duplicate"> {
-  const type = String(event.type || "") as CheckoutSource;
-  if (!STRIPE_EVENTS.includes(type)) return "ignored";
-  const session = event.data?.object as CheckoutSession | undefined;
-  if (!session || typeof session.id !== "string" || !event.id) return "ignored";
-  const pid = session.metadata?.payment_id || session.client_reference_id || "";
-
-  const fresh = await db
-    .insert(stripeEvents)
-    .values({ id: String(event.id), type, paymentId: UUID_RE.test(pid) ? pid : null })
-    .onConflictDoNothing()
-    .returning({ id: stripeEvents.id });
-  if (!fresh.length) return "duplicate";
-  try {
-    return await applyCheckout(session, type);
-  } catch (err) {
-    await db.delete(stripeEvents).where(eq(stripeEvents.id, String(event.id)));
-    throw err;
-  }
 }
 
 /** The return page's check: only a session that belongs to one of this client's own payments. */
@@ -366,6 +359,8 @@ function out(p: OnlinePayment & { clientName?: string }) {
     method: p.method,
     ref: p.ref,
     problem: p.problem,
+    /** Charged by autopay, not paid from a Pay button. */
+    auto: !!p.autoInvoice,
     paidOn: p.paidAt ? dayOf(p.paidAt) : null,
     recorded: !!p.recordedAt,
     sessionId: p.sessionId,

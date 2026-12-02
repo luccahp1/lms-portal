@@ -3,11 +3,13 @@ import { getAgency, getClient } from "@/lib/data/clients";
 import { balance, listInvoices } from "@/lib/data/invoices";
 import { listPayments } from "@/lib/data/payments";
 import { clientPayState, confirmReturn, markInvoicesViewed, type CheckoutOutcome } from "@/lib/data/online-pay";
-import { lateFees, nextMonthly } from "@/lib/billing";
+import { confirmAutopayReturn, getAutopay, type SetupOutcome } from "@/lib/data/autopay";
+import { autopayDay, autopayMonthly, lateFees, nextMonthly } from "@/lib/billing";
 import { formatDate, formatMoney, today } from "@/lib/format";
 import { Count, Delta, KitCard, KitHead, KitPill, KitTile } from "@/components/kit";
 import { InvoiceTable } from "@/components/features/InvoiceTable";
 import { BillingFaq } from "@/components/features/BillingFaq";
+import { AutopayCard } from "@/components/features/AutopayCard";
 
 export const metadata = { title: "Billing" };
 
@@ -27,25 +29,35 @@ const RETURNED: Partial<Record<CheckoutOutcome, string>> = {
   held: "Thank you, we received your payment. We'll be in touch about it.",
 };
 
+const AUTOPAY_RETURNED: Partial<Record<SetupOutcome | "off", string>> = {
+  active: "Autopay is on. We'll pay each invoice for you the day before it's due.",
+  verifying: "Thanks. Stripe is confirming your bank account, which can take a few business days. Autopay starts as soon as it's done.",
+  failed: "Stripe couldn't set up that payment method. Please try again or use a different one.",
+  off: "Autopay is off. You'll pay each invoice yourself from this page.",
+};
+
 const PENDING_LABEL: Record<string, string> = { processing: "Bank debit clearing", paid: "Received, processing", held: "Received" };
 
-export default async function BillingPage({ searchParams }: { searchParams: Promise<{ session?: string; error?: string }> }) {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ session?: string; autopay?: string; error?: string }> }) {
   const viewer = await requireClient();
   const params = await searchParams;
   // Back from Stripe's page: ask Stripe about it before drawing, so a missing webhook costs nothing.
   const returned = params.session ? await confirmReturn(viewer, params.session) : null;
+  const setUp = params.autopay === "off" ? "off" : params.autopay ? await confirmAutopayReturn(viewer, params.autopay) : null;
   await markInvoicesViewed(viewer);
-  const [agency, client, invoices, payments, pay] = await Promise.all([
+  const [agency, client, invoices, payments, pay, auto] = await Promise.all([
     getAgency(viewer),
     getClient(viewer),
     listInvoices(viewer),
     listPayments(viewer),
     clientPayState(viewer),
+    getAutopay(viewer),
   ]);
+  const autoOn = auto.status === "active";
   const covered = new Set(pay.covered);
   const canPay = pay.ready;
   const payError = params.error ? PAY_ERRORS[params.error] : undefined;
-  const thanks = returned ? RETURNED[returned] : undefined;
+  const thanks = returned ? RETURNED[returned] : setUp ? AUTOPAY_RETURNED[setUp] : undefined;
   const now = today();
   const b = balance(invoices, now, client.creditCents);
   const late = lateFees(b.open, now);
@@ -67,7 +79,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       )}
       {pay.failed.map((f) => (
         <p className="k-late mb-4" role="alert" key={f.id}>
-          Your bank debit of {formatMoney(f.amountCents)} didn&apos;t go through, so it hasn&apos;t been paid. You can pay again below.
+          {f.auto ? (
+            <>
+              Autopay couldn&apos;t pay invoice {f.invoiceNumbers[0]} ({formatMoney(f.amountCents)}){f.problem ? `: ${f.problem}` : "."} Please pay it below, and check
+              the card or bank account on file.
+            </>
+          ) : (
+            <>Your bank debit of {formatMoney(f.amountCents)} didn&apos;t go through, so it hasn&apos;t been paid. You can pay again below.</>
+          )}
         </p>
       ))}
       <div className="k-grid">
@@ -90,8 +109,15 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               <Count value={b.paid / 100} format="cents" />
             </KitTile>
             {client.monthlyCents ? (
-              <KitTile label="Monthly" delta={<span className="k-tile__d k-flat">Next invoice {formatDate(monthly.invoiceOn)}, due {formatDate(monthly.dueOn)}</span>}>
-                <Count value={client.monthlyCents / 100} format="cents" />
+              <KitTile
+                label={autoOn ? "Monthly, with autopay" : "Monthly"}
+                delta={
+                  <span className="k-tile__d k-flat">
+                    Next invoice {formatDate(monthly.invoiceOn)}, {autoOn ? `paid automatically ${formatDate(autopayDay(monthly.dueOn))}` : `due ${formatDate(monthly.dueOn)}`}
+                  </span>
+                }
+              >
+                <Count value={(autoOn ? autopayMonthly(client.monthlyCents) : client.monthlyCents) / 100} format="cents" />
               </KitTile>
             ) : null}
           </div>
@@ -109,6 +135,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                   <div className="k-row__r">
                     {covered.has(i.number) ? (
                       <KitPill tone="jay">Processing</KitPill>
+                    ) : autoOn && autopayDay(i.dueOn) >= now ? (
+                      <KitPill tone="good">Autopay {formatDate(autopayDay(i.dueOn))}</KitPill>
                     ) : i.dueOn < now ? (
                       <KitPill tone="bad">Overdue</KitPill>
                     ) : i.partPaid ? (
@@ -192,6 +220,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             <p className="k-note">Payments show here as soon as we receive them.</p>
           )}
         </KitCard>
+
+        {(auto.available || auto.status !== "off") && (
+          <AutopayCard autopay={auto} monthlyCents={client.monthlyCents} open={b.open} covered={pay.covered} today={now} testMode={pay.testMode} />
+        )}
 
         <div className="k-s12 k-reveal">
           <InvoiceTable invoices={invoices} today={now} processing={pay.covered} />

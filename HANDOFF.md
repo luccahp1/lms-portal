@@ -1,5 +1,33 @@
 # Handoff
 
+## 2026-12-02: Autopay (not deployed)
+
+Lucca's direction: clients connect a card or bank once, get charged automatically around the 15th,
+and get 5% off for it. How it works: docs/autopay.md.
+
+- **Client side**: an **Autopay** card on Billing. Off: the discounted monthly price and **Set up
+  autopay** (Stripe Checkout in setup mode: card, Apple/Google Pay, or a business PAD agreement).
+  On: the saved method, the next charge, change method, turn off (with a confirm step). The Monthly
+  tile shows the discounted price; invoices autopay will pay show "Autopay <day>".
+- **Charging**: `runAutopay` hourly in production charges each sent invoice the day before it is
+  due (the 15th for monthly), only invoices that came due while autopay was on. One
+  `online_payments` row per charge (`auto_invoice`, migration 0014), idempotency key = row id. Failed
+  charges are not retried; the client sees why and pays with Pay. Dash imports paid ones as usual.
+- **Discount**: LMS Dash adds an "Autopay discount (5%)" line to the monthly draft for clients that
+  `list_autopay` says are active (lms-dash `monthly_drafts`).
+- **Admin**: autopay status on the client's admin Billing page; MCP `list_autopay`,
+  `turn_off_autopay`, `run_autopay`.
+
+**Checks:** typecheck, lint (the one old warning), 328 tests pass against embedded Postgres 16
+(`tests/autopay.test.ts` is new, fake Stripe), production build clean. Clicked through on
+a local dev server with the demo seed: Billing card off and on, turn-off form round trip.
+
+**To go live** (ask Lucca first): in Stripe, add the setup_intent and payment_intent events to the
+`/api/pay/stripe` webhook (docs/autopay.md, Setup); try it in test mode; deploy the portal
+(`npm run db:migrate` for 0014) and LMS Dash together. Dash before the portal is fine (no
+`list_autopay` = no discounts); the portal before Dash means a client on autopay misses the
+discount on any monthly draft Dash makes in between.
+
 ## 2026-12-01: Monthly reports open on last month
 
 `/portal/reports` without `?month=` now opens the last full month (`defaultReportMonth` in

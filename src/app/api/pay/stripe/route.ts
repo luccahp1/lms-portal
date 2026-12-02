@@ -2,18 +2,15 @@
  * POST /api/pay/stripe: Stripe's webhook.
  *
  * Set up in LMS's Stripe dashboard (Developers, Webhooks) as
- * https://portal.londonmarketingsolutions.ca/api/pay/stripe with these events:
- *   checkout.session.completed
- *   checkout.session.async_payment_succeeded
- *   checkout.session.async_payment_failed
- *   checkout.session.expired
- * and its signing secret in STRIPE_WEBHOOK_SECRET. docs/online-payments.md.
+ * https://portal.londonmarketingsolutions.ca/api/pay/stripe with the events in WEBHOOK_EVENTS
+ * (src/lib/data/stripe-events.ts) and its signing secret in STRIPE_WEBHOOK_SECRET.
+ * docs/online-payments.md, docs/autopay.md.
  *
  * Nothing is trusted until the signature over the raw body checks out. A repeat delivery answers
  * 200 and changes nothing. A failure while applying answers 500, so Stripe tries again later.
  */
 
-import { handleStripeEvent } from "@/lib/data/online-pay";
+import { handleStripeEvent } from "@/lib/data/stripe-events";
 import { stripeConfig, verifyStripeSignature } from "@/lib/stripe";
 
 export const runtime = "nodejs";

@@ -52,6 +52,10 @@ Tests need a real Postgres: see the Gotchas in HANDOFF.md for the embedded-postg
 - Online payments (docs/online-payments.md): a Stripe payment lives in `online_payments`, never in `payments` (Dash's
   `sync_payments` replaces that set). Dash imports it via `list_online_payments` and sends it back with ref = `pi_...`.
   Tests fake Stripe on a local port (`STRIPE_API_BASE`). `online_payments` is on the live-notify trigger (0012).
+- Autopay (docs/autopay.md): a saved card or PAD account, charged by `runAutopay` the day before each invoice is due;
+  each charge is an `online_payments` row with `auto_invoice` set (unique per client and invoice, and the row id is
+  Stripe's idempotency key). The 5% discount is a line Dash adds to the monthly draft from `list_autopay`, never a
+  portal-side price change. Stripe webhooks route through `src/lib/data/stripe-events.ts`.
 - Invoicing (Settled) is a paid add-on (docs/settled.md). Screens live in `src/settled` (ported from the Settled
   repo), all CSS scoped under `.stl` with tokens mapped onto the kit in `src/settled/styles/bridge.css`. They talk only
   to `/portal/invoicing/api/*` (the proxy), which uses the client's `clients.settled_api_key`: never select that

@@ -21,7 +21,9 @@ export type ActivityEvent =
   | "start.claimed"
   // An online payment changed (paid, bank debit processing or failed, held). Dash pulls
   // list_online_payments and records the paid ones (src/lib/data/online-pay.ts).
-  | "payment.updated";
+  | "payment.updated"
+  // A client turned autopay on or off (src/lib/data/autopay.ts). Dash reads list_autopay for the discount.
+  | "autopay.updated";
 
 export function sign(body: string, secret: string) {
   return "sha256=" + createHmac("sha256", secret).update(body).digest("hex");

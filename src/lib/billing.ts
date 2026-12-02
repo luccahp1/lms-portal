@@ -9,6 +9,22 @@ export const INVOICE_DAY = 1;
 export const DUE_DAY = 16;
 export const LATE_AFTER_DAYS = 30;
 export const LATE_RATE = 0.02;
+// Autopay (docs/autopay.md): each invoice is charged this many days before it is due, so the
+// monthly one (due the 16th) goes on the 15th. Clients on autopay get this much off the monthly fee.
+export const AUTOPAY_DAYS_EARLY = 1;
+export const AUTOPAY_DISCOUNT = 0.05;
+
+/** The monthly fee with the autopay discount taken off, rounded to the cent. */
+export function autopayMonthly(monthlyCents: number) {
+  return monthlyCents - Math.round(monthlyCents * AUTOPAY_DISCOUNT);
+}
+
+/** The day autopay charges an invoice due on `dueOn`. */
+export function autopayDay(dueOn: string) {
+  const d = new Date(`${dueOn}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - AUTOPAY_DAYS_EARLY);
+  return d.toISOString().slice(0, 10);
+}
 
 /** The next monthly invoice date (the next 1st after today) and the day it is due. */
 export function nextMonthly(today: string) {

@@ -1,9 +1,10 @@
 /**
  * The little of Stripe the portal uses: make a Checkout session, read one
- * back, close one, and check that a webhook really came from Stripe.
+ * back, close one, check that a webhook really came from Stripe, and for
+ * autopay save a card or bank account once and charge it later.
  *
- * Plain `fetch` rather than the `stripe` package: four calls, and the form
- * encoding is the whole of the work. Ported from mikedash (src/lib/stripe.ts).
+ * Plain `fetch` rather than the `stripe` package: a handful of calls, and the
+ * form encoding is the whole of the work. Ported from mikedash (src/lib/stripe.ts).
  *
  * LMS's own Stripe account. The money goes to LMS's bank account.
  *
@@ -87,15 +88,21 @@ export interface CheckoutSession {
   metadata: Record<string, string> | null;
   payment_intent: string | { id: string } | null;
   payment_method_types?: string[];
+  /** "payment" for the Pay buttons, "setup" for autopay (saves a payment method, takes no money). */
+  mode?: string;
+  setup_intent?: string | { id: string } | null;
+  customer?: string | null;
 }
 
-type StripeResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; param?: string };
+type StripeError = { message?: string; code?: string; param?: string; payment_intent?: PaymentIntent };
+type StripeResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string; param?: string; intent?: PaymentIntent };
 
 async function call<T>(
   cfg: StripeConfig,
   method: "GET" | "POST",
   pathname: string,
   body?: Record<string, Param>,
+  idempotencyKey?: string,
 ): Promise<StripeResult<T>> {
   try {
     const res = await fetch(cfg.apiBase + pathname, {
@@ -104,20 +111,21 @@ async function call<T>(
         authorization: "Bearer " + cfg.secretKey,
         "content-type": "application/x-www-form-urlencoded",
         "stripe-version": "2024-06-20",
+        ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
       },
       body: body ? encodeForm(body) : undefined,
       signal: AbortSignal.timeout(10_000),
       cache: "no-store",
     });
-    const json = (await res.json().catch(() => null)) as
-      | (T & { error?: { message?: string; code?: string; param?: string } })
-      | null;
+    const json = (await res.json().catch(() => null)) as (T & { error?: StripeError }) | null;
     if (!res.ok || !json) {
       return {
         ok: false,
         error: json?.error?.message || "Stripe answered " + res.status + ".",
         code: json?.error?.code,
         param: json?.error?.param,
+        // A declined card answers 402 with the payment intent it made inside the error.
+        intent: json?.error?.payment_intent,
       };
     }
     return { ok: true, data: json };
@@ -183,11 +191,16 @@ export async function createCheckout(input: CheckoutInput): Promise<StripeResult
     cancel_url: input.cancelUrl,
   });
 
+  return sessionWithFallback(cfg, build);
+}
+
+/**
+ * A Checkout session with every configured method, or cards alone when Stripe refuses one of the
+ * others (a method the account has not turned on, or one of its options). Cards always work.
+ */
+async function sessionWithFallback(cfg: StripeConfig, build: (methods: string[]) => Record<string, Param>) {
   const first = await call<CheckoutSession>(cfg, "POST", "/v1/checkout/sessions", build(cfg.methods));
   if (first.ok || cfg.methods.length === 1 || !cfg.methods.includes("card")) return first;
-
-  // A method the account has not turned on, or Stripe refusing one of its options. Cards always
-  // work, so try again with them.
   if (first.param?.startsWith("payment_method") || /payment[ _]method/i.test(first.error)) {
     return call<CheckoutSession>(cfg, "POST", "/v1/checkout/sessions", build(["card"]));
   }
@@ -206,6 +219,148 @@ export async function expireCheckout(sessionId: string): Promise<void> {
   const cfg = stripeConfig();
   if (!cfg || !/^cs_[A-Za-z0-9_]{8,200}$/.test(sessionId)) return;
   await call(cfg, "POST", "/v1/checkout/sessions/" + sessionId + "/expire", {});
+}
+
+/* ── Autopay: save a payment method once, charge it later ────────────── */
+
+export interface PaymentMethod {
+  id: string;
+  type: string;
+  card?: { brand?: string; last4?: string } | null;
+  acss_debit?: { bank_name?: string | null; last4?: string } | null;
+}
+
+export interface SetupIntent {
+  id: string;
+  /** succeeded, processing, requires_action (bank account still being verified), canceled... */
+  status: string;
+  customer: string | null;
+  payment_method: string | PaymentMethod | null;
+  metadata: Record<string, string> | null;
+  last_setup_error?: { message?: string } | null;
+}
+
+export interface PaymentIntent {
+  id: string;
+  /** succeeded, processing (a bank debit clearing), requires_payment_method (declined), canceled... */
+  status: string;
+  amount: number;
+  amount_received?: number;
+  currency: string;
+  metadata: Record<string, string> | null;
+  last_payment_error?: { message?: string; decline_code?: string } | null;
+}
+
+/** Stripe's Customer for one client, so a saved payment method has somewhere to live. */
+export async function createCustomer(input: { name: string; email: string; metadata: Record<string, string> }): Promise<StripeResult<{ id: string }>> {
+  const cfg = stripeConfig();
+  if (!cfg) return { ok: false, error: "Online payment is not set up." };
+  return call<{ id: string }>(cfg, "POST", "/v1/customers", { name: input.name || undefined, email: input.email || undefined, metadata: input.metadata });
+}
+
+/** What the PAD agreement says about when we debit. Stripe requires it for an interval agreement. */
+export const AUTOPAY_MANDATE_TEXT = "Each London Marketing Solutions invoice, debited the day before it is due";
+
+/**
+ * A Checkout page in setup mode: the client saves a card or bank account and is charged nothing.
+ * The bank account gets a business PAD agreement for repeated debits.
+ */
+export async function createSetupCheckout(input: {
+  customerId: string;
+  clientId: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<StripeResult<CheckoutSession>> {
+  const cfg = stripeConfig();
+  if (!cfg) return { ok: false, error: "Online payment is not set up." };
+  const metadata = { client_id: input.clientId, autopay: "1" };
+  return sessionWithFallback(cfg, (methods) => ({
+    mode: "setup",
+    currency: cfg.currency,
+    customer: input.customerId,
+    client_reference_id: input.clientId,
+    payment_method_types: methods,
+    payment_method_options: methods.includes("acss_debit")
+      ? {
+          acss_debit: {
+            currency: cfg.currency,
+            verification_method: "automatic",
+            mandate_options: { payment_schedule: "interval", interval_description: AUTOPAY_MANDATE_TEXT, transaction_type: "business" },
+          },
+        }
+      : undefined,
+    metadata,
+    setup_intent_data: { metadata },
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+  }));
+}
+
+export async function getSetupIntent(id: string): Promise<StripeResult<SetupIntent>> {
+  const cfg = stripeConfig();
+  if (!cfg) return { ok: false, error: "Online payment is not set up." };
+  if (!/^seti_[A-Za-z0-9_]{8,200}$/.test(id)) return { ok: false, error: "Not a setup intent." };
+  return call<SetupIntent>(cfg, "GET", "/v1/setup_intents/" + id + "?expand[]=payment_method");
+}
+
+/** Forget a saved payment method (autopay turned off or replaced). Errors are fine to ignore. */
+export async function detachPaymentMethod(id: string): Promise<void> {
+  const cfg = stripeConfig();
+  if (!cfg || !/^pm_[A-Za-z0-9_]{8,200}$/.test(id)) return;
+  await call(cfg, "POST", "/v1/payment_methods/" + id + "/detach", {});
+}
+
+/**
+ * Charge a saved payment method with nobody at the screen. The idempotency key comes from the
+ * portal's own payment id, so a retried request can never charge twice. A declined card comes
+ * back ok: false with `intent` set.
+ */
+export async function chargeSaved(input: {
+  paymentId: string;
+  customerId: string;
+  paymentMethodId: string;
+  methodType: string;
+  amountCents: number;
+  description: string;
+  metadata: Record<string, string>;
+}): Promise<StripeResult<PaymentIntent>> {
+  const cfg = stripeConfig();
+  if (!cfg) return { ok: false, error: "Online payment is not set up." };
+  const metadata = { ...input.metadata, payment_id: input.paymentId };
+  return call<PaymentIntent>(
+    cfg,
+    "POST",
+    "/v1/payment_intents",
+    {
+      amount: input.amountCents,
+      currency: cfg.currency,
+      customer: input.customerId,
+      payment_method: input.paymentMethodId,
+      payment_method_types: [input.methodType],
+      confirm: true,
+      // A card charged with nobody present. A PAD debit runs on its agreement instead.
+      off_session: input.methodType === "card" ? true : undefined,
+      description: input.description,
+      metadata,
+    },
+    "autopay-" + input.paymentId,
+  );
+}
+
+export async function getPaymentIntent(id: string): Promise<StripeResult<PaymentIntent>> {
+  const cfg = stripeConfig();
+  if (!cfg) return { ok: false, error: "Online payment is not set up." };
+  if (!/^pi_[A-Za-z0-9_]{8,200}$/.test(id)) return { ok: false, error: "Not a payment intent." };
+  return call<PaymentIntent>(cfg, "GET", "/v1/payment_intents/" + id);
+}
+
+const BRANDS: Record<string, string> = { amex: "American Express", mastercard: "Mastercard", visa: "Visa", discover: "Discover", jcb: "JCB", unionpay: "UnionPay", diners: "Diners Club" };
+
+/** "Visa ending 4242" or "RBC Royal Bank account ending 6789", for the client and for Dash. */
+export function methodLabel(pm: PaymentMethod): string {
+  if (pm.type === "card") return (BRANDS[pm.card?.brand ?? ""] ?? "Card") + (pm.card?.last4 ? " ending " + pm.card.last4 : "");
+  if (pm.type === "acss_debit") return (pm.acss_debit?.bank_name || "Bank") + " account" + (pm.acss_debit?.last4 ? " ending " + pm.acss_debit.last4 : "");
+  return pm.type;
 }
 
 /* ── Webhooks ────────────────────────────────────────────────────────── */

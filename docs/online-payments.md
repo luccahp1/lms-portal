@@ -71,9 +71,10 @@ Nothing here is done yet. Do it in test mode first (`sk_test_...`), then again i
    **Canadian pre-authorized debits** (ACSS debit). If PAD is off, the portal falls back to cards
    alone without an error.
 2. **Developers, Webhooks, Add endpoint**:
-   `https://portal.londonmarketingsolutions.ca/api/pay/stripe`, with exactly these events:
+   `https://portal.londonmarketingsolutions.ca/api/pay/stripe`, with these events:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-   `checkout.session.async_payment_failed`, `checkout.session.expired`.
+   `checkout.session.async_payment_failed`, `checkout.session.expired`, plus the setup and
+   payment intent events autopay needs (docs/autopay.md, `WEBHOOK_EVENTS`).
 3. Server `.env` (`/srv/apps/lms-portal/.env`, chmod 600): `STRIPE_SECRET_KEY=sk_...` (a
    restricted key `rk_...` with Checkout Sessions write is fine) and
    `STRIPE_WEBHOOK_SECRET=whsec_...` from that endpoint. Restart `lms-portal`.
@@ -98,3 +99,4 @@ token, so the import and the sync back run too. `next dev` keeps an SSE stream o
 - Refunds and disputes are done in Stripe by hand; nothing here hears about them. After a refund,
   remove the payment in Dash.
 - No payment reminders are sent from the portal.
+- Charging automatically: docs/autopay.md.

@@ -332,6 +332,9 @@ export const onlinePayments = pgTable(
     method: text("method").notNull().default(""),
     ref: text("ref").notNull().default(""),
     problem: text("problem").notNull().default(""),
+    // Set when autopay made this charge (no Checkout page): the one invoice it was for. Unique per
+    // client, so an invoice is charged automatically at most once, whatever happens to the run.
+    autoInvoice: text("auto_invoice"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     recordedAt: timestamp("recorded_at", { withTimezone: true }),
@@ -341,8 +344,34 @@ export const onlinePayments = pgTable(
   (t) => [
     index("online_payments_client_idx").on(t.clientId, t.createdAt),
     uniqueIndex("online_payments_session_idx").on(t.sessionId),
+    uniqueIndex("online_payments_auto_idx").on(t.clientId, t.autoInvoice),
   ],
 );
+
+// Autopay: the client saved a card or bank account (PAD) with Stripe once, and the portal charges
+// each sent invoice the day before it is due (the 15th for monthly ones). One row per client.
+// Clients on autopay get 5% off their monthly fee; LMS Dash reads list_autopay when it starts the
+// monthly invoice and adds the discount line. docs/autopay.md.
+//   status   setting_up: Stripe's page is open. verifying: bank account waiting on Stripe to confirm it.
+//            active: charging. off: turned off (by the client or an admin) or setup never finished.
+//   label    what the client sees: "Visa ending 4242", "Bank account ending 6789".
+export const autopay = pgTable("autopay", {
+  clientId: uuid("client_id")
+    .primaryKey()
+    .references(() => clients.id, { onDelete: "cascade" }),
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("setting_up"),
+  customerId: text("customer_id").notNull().default(""),
+  sessionId: text("session_id"),
+  setupIntentId: text("setup_intent_id"),
+  paymentMethodId: text("payment_method_id").notNull().default(""),
+  methodType: text("method_type").notNull().default(""),
+  label: text("label").notNull().default(""),
+  problem: text("problem").notNull().default(""),
+  enabledBy: uuid("enabled_by").references(() => users.id, { onDelete: "set null" }),
+  activeSince: timestamp("active_since", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Stripe webhook deliveries already applied, by event id. Stripe can send one event more than once.
 export const stripeEvents = pgTable("stripe_events", {

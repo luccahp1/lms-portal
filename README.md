@@ -12,6 +12,7 @@ Built first for our own clients, designed multi-tenant so it can be sold to othe
 - Adding a client and checking it with **View as client**: [docs/adding-a-client.md](docs/adding-a-client.md)
 - Analytics, monthly reports and the rankings forecast: [docs/analytics.md](docs/analytics.md)
 - Live updates and the LMS Dash sync: [docs/live-updates-and-dash-sync.md](docs/live-updates-and-dash-sync.md)
+- Paying online and autopay (Stripe): [docs/online-payments.md](docs/online-payments.md), [docs/autopay.md](docs/autopay.md)
 
 ## Status
 
