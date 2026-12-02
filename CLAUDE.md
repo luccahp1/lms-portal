@@ -61,5 +61,8 @@ Tests need a real Postgres: see the Gotchas in HANDOFF.md for the embedded-postg
   to `/portal/invoicing/api/*` (the proxy), which uses the client's `clients.settled_api_key`: never select that
   column for a page. Switch it with MCP `set_client_invoicing`. `.stl` must not get `overflow: hidden` (breaks the
   sticky section bar); use `clip`.
+- Client emails (docs/client-emails.md) go from hello@ via Gmail SMTP, logged in `email_sends` (one row per client, kind,
+  key, written before sending). Never send a real one without Lucca's OK; test against `scripts/mail-catcher.ts`.
+  `announce_portal_update` previews unless `send: true`, and nothing scheduled ever announces.
 - Monthly reports publish themselves on the 1st from the hourly job (`publishDueReports`, src/lib/data/monthly-reports.ts).
   A published month is frozen: change it with MCP `publish_monthly_report` and `replace: true`, never by editing rows.

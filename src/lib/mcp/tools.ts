@@ -9,6 +9,7 @@ import * as messagesData from "@/lib/data/messages";
 import * as filesData from "@/lib/data/files";
 import * as updatesData from "@/lib/data/updates";
 import * as monthlyReportsData from "@/lib/data/monthly-reports";
+import * as emailsData from "@/lib/data/emails";
 import * as invoicesData from "@/lib/data/invoices";
 import * as paymentsData from "@/lib/data/payments";
 import * as onlinePayData from "@/lib/data/online-pay";
@@ -292,6 +293,54 @@ export const tools: Tool[] = [
       replace: z.boolean().default(false),
     }),
     run: (viewer, { clientId, month, replace }) => monthlyReportsData.publishReport(viewer, clientId, month, replace),
+  }),
+  tool({
+    name: "client_email_status",
+    description:
+      "Client emails (docs/client-emails.md): whether sending is set up, what the hourly job would send right now (dueNow), and recent sends with their status. The job sends the monthly invoice email, the reminder 3 days before an invoice is due and the monthly report email by itself from 8 am Toronto time.",
+    input: z.object({ clientId: clientId.optional(), limit: z.number().int().min(1).max(200).default(50) }),
+    readOnly: true,
+    run: (viewer, args) => emailsData.emailStatus(viewer, args),
+  }),
+  tool({
+    name: "check_mail_login",
+    description: "Sign in to the mail server with the portal's SMTP settings and hang up, sending nothing. Use after changing the app password.",
+    input: noInput,
+    readOnly: true,
+    run: (viewer) => emailsData.checkMailLogin(viewer),
+  }),
+  tool({
+    name: "send_due_client_emails",
+    description:
+      "Send now what client_email_status lists as dueNow, without waiting for the hourly job or 8 am. These go to real clients: check dueNow with Lucca first. Each email still goes only once.",
+    input: noInput,
+    run: (viewer) => emailsData.sendDueEmails(viewer),
+  }),
+  tool({
+    name: "set_client_update_emails",
+    description: "Turn 'new in your portal' announcement emails on or off for a client (e.g. they replied asking to stop). Billing and report emails are not affected.",
+    input: z.object({ clientId, on: z.boolean() }),
+    run: (viewer, { clientId, on }) => emailsData.setUpdateEmails(viewer, clientId, on),
+  }),
+  tool({
+    name: "announce_portal_update",
+    description:
+      "Email clients about new portal features. Only when Lucca asks (e.g. 'let the clients know about the new updates'); never on your own. Steps: 1) add the release to the Updates page in lms-website (updates.html, newest first, id = release) and push; 2) call this without send to get the preview and the recipient list; 3) optionally testTo hello@londonmarketingsolutions.ca for a real copy; 4) show Lucca the preview and wait for his yes; 5) call with send: true. Each client gets a release once; clients with update emails off are skipped. Write it for business owners, short and plain, no em dashes.",
+    input: z.object({
+      release: z.string().regex(/^[a-z0-9-]{4,60}$/, "Lower case letters, digits and dashes, e.g. 2026-12-02").describe("Matches the release's id on the Updates page, usually its date"),
+      title: z.string().trim().min(5).max(120).describe("Subject and heading, e.g. 'New in your portal: autopay and email reminders'"),
+      summary: z.array(z.string().trim().min(3).max(200)).min(1).max(5).describe("The short version, one line each"),
+      sections: z
+        .array(z.object({ heading: z.string().trim().min(2).max(40).describe("New, Changed or Fixed"), items: z.array(z.string().trim().min(3).max(400)).min(1).max(12) }))
+        .min(1)
+        .max(4)
+        .describe("The long version"),
+      changelogUrl: z.string().url().optional().describe("Defaults to https://londonmarketingsolutions.ca/updates.html#<release>"),
+      clientIds: z.array(uuid).optional().describe("Only these clients (default: all with update emails on)"),
+      testTo: z.string().email().optional().describe("Send one copy here only and record nothing"),
+      send: z.boolean().default(false).describe("true sends to clients. Only after Lucca approved the preview."),
+    }),
+    run: (viewer, { send, testTo, clientIds, ...a }) => emailsData.announceUpdate(viewer, a, { send, testTo, clientIds }),
   }),
   tool({
     name: "list_work_log",

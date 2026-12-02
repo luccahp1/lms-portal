@@ -80,6 +80,9 @@ export const clients = pgTable(
     settledEnabled: boolean("settled_enabled").notNull().default(false),
     settledOrgId: text("settled_org_id"),
     settledApiKey: text("settled_api_key"),
+    // Whether the client gets "new in your portal" announcement emails (docs/client-emails.md).
+    // Billing and report emails don't check this: they are about the client's own account.
+    updateEmails: boolean("update_emails").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [index("clients_agency_idx").on(t.agencyId)],
@@ -575,6 +578,31 @@ export const changeNotes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("change_notes_client_idx").on(t.clientId, t.requestId)],
+);
+
+// Every email the portal sends a client (docs/client-emails.md), one row per client, kind and key:
+// billing (key YYYY-MM), due_soon (invoice number), report (YYYY-MM), update (release id). The row
+// goes in before the send, so a rerun or a second process never sends the same one twice.
+export const emailSends = pgTable(
+  "email_sends",
+  {
+    id: id(),
+    agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    // sending (claimed, in progress or crashed mid-send: never retried), sent, failed (retried).
+    status: text("status").notNull().default("sending"),
+    recipients: jsonb("recipients").$type<string[]>().notNull().default([]),
+    subject: text("subject").notNull().default(""),
+    // What the email covered, e.g. the invoice numbers in a billing email.
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    error: text("error").notNull().default(""),
+    attempts: integer("attempts").notNull().default(0),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("email_sends_client_kind_key_idx").on(t.clientId, t.kind, t.key)],
 );
 
 export type User = typeof users.$inferSelect;

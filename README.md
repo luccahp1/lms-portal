@@ -13,10 +13,11 @@ Built first for our own clients, designed multi-tenant so it can be sold to othe
 - Analytics, monthly reports and the rankings forecast: [docs/analytics.md](docs/analytics.md)
 - Live updates and the LMS Dash sync: [docs/live-updates-and-dash-sync.md](docs/live-updates-and-dash-sync.md)
 - Paying online and autopay (Stripe): [docs/online-payments.md](docs/online-payments.md), [docs/autopay.md](docs/autopay.md)
+- Client emails (invoice ready, due-soon reminder, report ready, portal updates): [docs/client-emails.md](docs/client-emails.md)
 
 ## Status
 
-**Live** at https://portal.londonmarketingsolutions.ca. **Phase 1 (built):** agency admin + client portal with monthly updates, work log, requests (with comments and approvals), messages, files (with approvals), and invoices. Clients sign up themselves with email + password through the agency's sign-up link; an admin approves each one. No email sending yet.
+**Live** at https://portal.londonmarketingsolutions.ca. **Phase 1 (built):** agency admin + client portal with monthly updates, work log, requests (with comments and approvals), messages, files (with approvals), and invoices. Clients sign up themselves with email + password through the agency's sign-up link; an admin approves each one.
 
 **Results (built 2026-11-03):** monthly reports from the client's own site analytics (refreshed hourly), Google rankings and AI answer checks pushed from LMS Dash, a three-month rankings forecast, a To-dos page with step-by-step instructions, a Brand kit page (business card, logos), and a Billing page with the current balance. Pages update live over server-sent events driven by Postgres `NOTIFY`, and ticket activity is pushed to LMS Dash by webhook.
 
@@ -26,7 +27,11 @@ and creates their own login (`/start/<token>`), a project card on their Overview
 website changes**: their own site served through the portal with comment, edit-text, draw and
 page-note tools ([docs/website-changes.md](docs/website-changes.md)).
 
-Next: housekeeping and email. See [ROADMAP.md](ROADMAP.md).
+**Client emails (built 2026-12-02, not deployed):** the month's invoice, a reminder 3 days before
+an invoice is due, the monthly report, and "new in your portal" announcements when asked, from
+hello@londonmarketingsolutions.ca ([docs/client-emails.md](docs/client-emails.md)).
+
+Next: see [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
@@ -48,6 +53,7 @@ src/lib/stats/          hourly fetch of each client site's visit counts
 src/lib/live/           one LISTEN connection, fan-out to /api/live (SSE)
 src/lib/reports.ts      report numbers (pure);  src/lib/forecast.ts  rankings forecast (pure)
 src/lib/webhook.ts      signed ticket events to LMS Dash
+src/lib/email/          client emails: wording, the LMS email look, SMTP
 src/app/api/mcp/        MCP endpoint (bearer token auth)
 src/app/actions.ts      server actions shared by both sides
 src/app/portal/         client portal

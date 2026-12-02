@@ -35,6 +35,11 @@ or `destructiveHint` so clients can ask before deleting.
 | `run_autopay` | Charge now whatever autopay would charge on its hourly run |
 | `list_online_payments` | Payments clients made online on Billing (Stripe): processing, paid, failed, held. Asks Stripe about any still waiting. LMS Dash imports the paid ones ([online-payments.md](online-payments.md)) |
 | `set_payment_instructions` | How clients pay, shown on Billing |
+| `client_email_status` | Client emails ([client-emails.md](client-emails.md)): whether sending is set up, what the hourly job would send now, recent sends and failures |
+| `check_mail_login` | Sign in to the mail server and hang up, sending nothing |
+| `send_due_client_emails` | Send now what the hourly job would send (real clients: check `client_email_status` first) |
+| `announce_portal_update` | "New in your portal" email. Previews unless `send: true`; only when Lucca asks and has approved the preview |
+| `set_client_update_emails` | Turn announcement emails off or on for a client |
 | `list_request_activity` | Requests changed since a time, with comments (Dash resync) |
 | `delete_request` | Remove a test or spam ticket |
 | `list_todos`, `save_todo`, `set_todo_status`, `delete_todo` | The client's To-dos |

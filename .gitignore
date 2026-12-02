@@ -21,6 +21,7 @@
 /build
 
 # misc
+/.mail/
 .DS_Store
 *.pem
 

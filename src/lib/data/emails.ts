@@ -1,0 +1,439 @@
+/**
+ * Client emails (docs/client-emails.md). The portal emails each client's active portal logins from
+ * hello@londonmarketingsolutions.ca:
+ *
+ *  - billing:  the first hour from 8 am on or after the 1st that a client has a sent invoice dated
+ *              this month (LMS Dash drafts the monthly invoice on the 1st; it goes once it's sent).
+ *  - due_soon: 3 days before an invoice is due, only if something is still left on it and no online
+ *              payment for it is on its way. On autopay it's a heads-up that the charge is coming.
+ *  - report:   when last month's monthly report is published (emailed_at null), with its highlights.
+ *  - update:   "new in your portal", only through announceUpdate with send: true (MCP
+ *              announce_portal_update). Nothing scheduled ever sends one.
+ *
+ * The portal sends rather than LMS Dash because only the portal knows who logs in for a client,
+ * whether autopay is on, and which Stripe payments are still on their way to Dash. Dash stays the
+ * source of the amounts: everything here reads the invoices Dash pushed.
+ *
+ * Every send is one email_sends row per (client, kind, key), inserted before the email goes, so a
+ * rerun, a restart or a second server process never sends it twice. A row left at "sending" by a
+ * crash is never retried (it may have gone); a "failed" one is retried up to MAX_ATTEMPTS times.
+ */
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { agencies, autopay, clients, emailSends, invoices, monthlyReports, onlinePayments, users } from "@/db/schema";
+import { autopayDay } from "@/lib/billing";
+import { sendMail, smtpConfig, verifySmtp } from "@/lib/email/send";
+import { billingEmail, dueSoonEmail, reportEmail, updateEmail, type BillingLine, type Rendered, type UpdateSection } from "@/lib/email/messages";
+import { dueReportMonth } from "@/lib/monthly-report";
+import { TIME_ZONE } from "@/lib/format";
+import { leftOn } from "./invoices";
+import { inFlight } from "./online-pay";
+import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
+
+export type EmailKind = "billing" | "due_soon" | "report" | "update";
+
+/** Scheduled emails wait until this hour (Toronto time), so nobody gets a bill at 1 am. */
+export const SEND_FROM_HOUR = 8;
+/** How many days before the due date the reminder goes. */
+export const REMIND_DAYS_BEFORE = 3;
+const MAX_ATTEMPTS = 3;
+export const CHANGELOG_URL = "https://londonmarketingsolutions.ca/updates.html";
+
+function appUrl(): string {
+  return (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+}
+
+function dayOf(at: Date): string {
+  return at.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
+}
+
+function hourOf(at: Date): number {
+  return Number(at.toLocaleString("en-CA", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" }));
+}
+
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export type PlannedEmail = {
+  agencyId: string;
+  clientId: string;
+  client: string;
+  kind: EmailKind;
+  key: string;
+  to: string[];
+  mail: Rendered;
+  detail: Record<string, unknown>;
+  /** Runs once the email is accepted (the report's emailed_at). */
+  after?: () => Promise<void>;
+};
+
+type Person = { email: string; name: string };
+
+/** Who hears about a client's account: its active portal logins. */
+async function recipientsByClient(clientIds: string[]): Promise<Map<string, Person[]>> {
+  const out = new Map<string, Person[]>();
+  if (!clientIds.length) return out;
+  const rows = await db
+    .select({ clientId: users.clientId, email: users.email, name: users.name })
+    .from(users)
+    .where(and(inArray(users.clientId, clientIds), eq(users.role, "client"), eq(users.status, "active")))
+    .orderBy(users.createdAt);
+  for (const r of rows) {
+    if (!r.clientId || !r.email.includes("@")) continue;
+    out.set(r.clientId, [...(out.get(r.clientId) ?? []), { email: r.email, name: r.name }]);
+  }
+  return out;
+}
+
+/**
+ * Whether autopay will charge this invoice, by the same rule as runAutopay
+ * (src/lib/data/autopay.ts): autopay on with a saved method, the invoice came due while it was on,
+ * no automatic charge made for it yet, and its charge day hasn't passed.
+ */
+function autopayWillPay(
+  ap: typeof autopay.$inferSelect | undefined,
+  inv: { number: string; dueOn: string },
+  mine: { autoInvoice: string | null }[],
+  today: string,
+): boolean {
+  if (!ap || ap.status !== "active" || !ap.paymentMethodId || !ap.activeSince) return false;
+  if (inv.dueOn < dayOf(ap.activeSince)) return false;
+  if (mine.some((p) => p.autoInvoice === inv.number)) return false;
+  return autopayDay(inv.dueOn) >= today;
+}
+
+/** Everything the scheduled job would send right now, not yet sent. Sends nothing. */
+export async function planClientEmails(at: Date = new Date(), only?: { agencyId: string }): Promise<PlannedEmail[]> {
+  const today = dayOf(at);
+  const month = today.slice(0, 7);
+  const out: PlannedEmail[] = [];
+
+  const all = await db
+    .select({ id: clients.id, agencyId: clients.agencyId, name: clients.name, payInstructions: agencies.paymentInstructions })
+    .from(clients)
+    .innerJoin(agencies, eq(agencies.id, clients.agencyId))
+    .where(only ? eq(clients.agencyId, only.agencyId) : undefined);
+  const people = await recipientsByClient(all.map((c) => c.id));
+  const withPeople = all.filter((c) => people.has(c.id));
+  if (!withPeople.length) return out;
+  const ids = withPeople.map((c) => c.id);
+
+  const [sent, sentInvoices, autopays, pays, reports] = await Promise.all([
+    db
+      .select({ clientId: emailSends.clientId, kind: emailSends.kind, key: emailSends.key, status: emailSends.status, attempts: emailSends.attempts, sentAt: emailSends.sentAt, detail: emailSends.detail })
+      .from(emailSends)
+      .where(inArray(emailSends.clientId, ids)),
+    db.select().from(invoices).where(and(inArray(invoices.clientId, ids), eq(invoices.status, "sent"))),
+    db.select().from(autopay).where(inArray(autopay.clientId, ids)),
+    db.select().from(onlinePayments).where(inArray(onlinePayments.clientId, ids)),
+    db
+      .select()
+      .from(monthlyReports)
+      .where(and(inArray(monthlyReports.clientId, ids), isNull(monthlyReports.emailedAt), eq(monthlyReports.month, `${dueReportMonth(today)}-01`))),
+  ]);
+
+  /** Not sent yet, or failed and still worth another try. */
+  const open = (clientId: string, kind: EmailKind, key: string) => {
+    const s = sent.find((r) => r.clientId === clientId && r.kind === kind && r.key === key);
+    return !s || (s.status === "failed" && s.attempts < MAX_ATTEMPTS);
+  };
+
+  for (const c of withPeople) {
+    const to = people.get(c.id)!;
+    const names = to.map((p) => p.name);
+    const emails = to.map((p) => p.email);
+    const ap = autopays.find((a) => a.clientId === c.id);
+    const mine = pays.filter((p) => p.clientId === c.id);
+    const covered = new Set(mine.filter(inFlight).flatMap((p) => p.invoiceNumbers));
+    const billingUrl = `${appUrl()}/portal/billing`;
+    const owed = sentInvoices
+      .filter((i) => i.clientId === c.id && leftOn(i) > 0 && !covered.has(i.number))
+      .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+    const label = ap?.label || "your saved card or bank account";
+
+    // The month's invoice is out.
+    const fresh = owed.filter((i) => i.issuedOn.startsWith(month));
+    if (fresh.length && open(c.id, "billing", month)) {
+      const lines: BillingLine[] = owed.map((i) => ({
+        number: i.number,
+        description: i.description,
+        dueOn: i.dueOn,
+        leftCents: leftOn(i),
+        autopayOn: autopayWillPay(ap, i, mine, today) ? autopayDay(i.dueOn) : null,
+      }));
+      out.push({
+        agencyId: c.agencyId,
+        clientId: c.id,
+        client: c.name,
+        kind: "billing",
+        key: month,
+        to: emails,
+        detail: { invoices: owed.map((i) => i.number) },
+        mail: billingEmail({
+          names,
+          month,
+          today,
+          lines,
+          owingCents: lines.reduce((s, l) => s + l.leftCents, 0),
+          autopayLabel: label,
+          payInstructions: c.payInstructions,
+          billingUrl,
+        }),
+      });
+    }
+
+    // 3 days before it's due, still unpaid.
+    const billedJustNow = new Set(
+      sent
+        .filter((s) => s.clientId === c.id && s.kind === "billing" && s.status === "sent" && s.sentAt && at.getTime() - s.sentAt.getTime() < REMIND_DAYS_BEFORE * 86_400_000)
+        .flatMap((s) => ((s.detail as { invoices?: string[] }).invoices ?? [])),
+    );
+    for (const i of owed) {
+      if (today < addDays(i.dueOn, -REMIND_DAYS_BEFORE) || today >= i.dueOn) continue;
+      // The billing email lists every open invoice, so one that just went (or goes now) is reminder enough.
+      if (billedJustNow.has(i.number) || out.some((o) => o.clientId === c.id && o.kind === "billing")) continue;
+      if (!open(c.id, "due_soon", i.number)) continue;
+      const auto = autopayWillPay(ap, i, mine, today);
+      out.push({
+        agencyId: c.agencyId,
+        clientId: c.id,
+        client: c.name,
+        kind: "due_soon",
+        key: i.number,
+        to: emails,
+        detail: { invoice: i.number, leftCents: leftOn(i), autopay: auto },
+        mail: dueSoonEmail({
+          names,
+          invoice: { number: i.number, description: i.description, dueOn: i.dueOn, amountCents: i.amountCents, leftCents: leftOn(i) },
+          autopay: auto ? { on: autopayDay(i.dueOn), label } : null,
+          billingUrl,
+        }),
+      });
+    }
+
+    // Last month's report is out.
+    for (const r of reports.filter((r) => r.clientId === c.id)) {
+      const m = String(r.month).slice(0, 7);
+      const markEmailed = async () => {
+        await db.update(monthlyReports).set({ emailedAt: new Date() }).where(eq(monthlyReports.id, r.id));
+      };
+      if (!open(c.id, "report", m)) {
+        // Sent before but emailed_at never got set (a crash in between): just record it.
+        if (sent.some((s) => s.clientId === c.id && s.kind === "report" && s.key === m && s.status === "sent")) await markEmailed();
+        continue;
+      }
+      out.push({
+        agencyId: c.agencyId,
+        clientId: c.id,
+        client: c.name,
+        kind: "report",
+        key: m,
+        to: emails,
+        detail: { month: m },
+        mail: reportEmail({ names, month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/reports?month=${m}` }),
+        after: markEmailed,
+      });
+    }
+  }
+  return out;
+}
+
+export type SendResult = { clientId: string; client: string; kind: EmailKind; key: string; to: string[]; outcome: "sent" | "failed" | "skipped"; error?: string };
+
+/**
+ * Take the (client, kind, key) slot, then send. Returns "skipped" when someone else has it: sent
+ * already, being sent right now, or out of retries.
+ */
+async function claimAndSend(p: PlannedEmail): Promise<SendResult> {
+  const base = { clientId: p.clientId, client: p.client, kind: p.kind, key: p.key, to: p.to };
+  const values = { recipients: p.to, subject: p.mail.subject, detail: p.detail, status: "sending", error: "" };
+  let [row] = await db
+    .insert(emailSends)
+    .values({ agencyId: p.agencyId, clientId: p.clientId, kind: p.kind, key: p.key, ...values, attempts: 1 })
+    .onConflictDoNothing()
+    .returning({ id: emailSends.id });
+  if (!row) {
+    [row] = await db
+      .update(emailSends)
+      .set({ ...values, attempts: sql`${emailSends.attempts} + 1` })
+      .where(
+        and(
+          eq(emailSends.clientId, p.clientId),
+          eq(emailSends.kind, p.kind),
+          eq(emailSends.key, p.key),
+          eq(emailSends.status, "failed"),
+          lt(emailSends.attempts, MAX_ATTEMPTS),
+        ),
+      )
+      .returning({ id: emailSends.id });
+  }
+  if (!row) return { ...base, outcome: "skipped" };
+  try {
+    await sendMail({ to: p.to, subject: p.mail.subject, html: p.mail.html, text: p.mail.text });
+  } catch (err) {
+    const error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+    await db.update(emailSends).set({ status: "failed", error }).where(eq(emailSends.id, row.id));
+    return { ...base, outcome: "failed", error };
+  }
+  await db.update(emailSends).set({ status: "sent", sentAt: new Date() }).where(eq(emailSends.id, row.id));
+  await p.after?.();
+  return { ...base, outcome: "sent" };
+}
+
+/**
+ * The hourly job: send whatever is due. Waits until 8 am Toronto time, does nothing without
+ * SMTP_HOST, never throws per email.
+ */
+export async function runClientEmails(at: Date = new Date(), only?: { agencyId: string; anyHour?: boolean }): Promise<SendResult[]> {
+  if (!smtpConfig()) return [];
+  if (!only?.anyHour && hourOf(at) < SEND_FROM_HOUR) return [];
+  const out: SendResult[] = [];
+  for (const p of await planClientEmails(at, only)) {
+    try {
+      out.push(await claimAndSend(p));
+    } catch (err) {
+      console.error(`client email ${p.kind} ${p.key} for ${p.client} failed`, err);
+    }
+  }
+  return out;
+}
+
+/* ── Admin (MCP) ─────────────────────────────────────────────────────── */
+
+/** What's been sent lately, what the job would send now, and whether mail is set up. */
+export async function emailStatus(viewer: Viewer, opts: { clientId?: string; limit?: number } = {}) {
+  assertAdmin(viewer);
+  const cid = opts.clientId ? await resolveClientId(viewer, opts.clientId) : undefined;
+  const cfg = smtpConfig();
+  const recent = await db
+    .select({
+      client: clients.name,
+      clientId: emailSends.clientId,
+      kind: emailSends.kind,
+      key: emailSends.key,
+      status: emailSends.status,
+      subject: emailSends.subject,
+      recipients: emailSends.recipients,
+      error: emailSends.error,
+      attempts: emailSends.attempts,
+      sentAt: emailSends.sentAt,
+      createdAt: emailSends.createdAt,
+    })
+    .from(emailSends)
+    .innerJoin(clients, eq(clients.id, emailSends.clientId))
+    .where(and(eq(emailSends.agencyId, viewer.agencyId), cid ? eq(emailSends.clientId, cid) : undefined))
+    .orderBy(desc(emailSends.createdAt))
+    .limit(Math.min(opts.limit ?? 50, 200));
+  const due = (await planClientEmails(new Date(), { agencyId: viewer.agencyId })).filter((p) => !cid || p.clientId === cid);
+  return {
+    sending: cfg ? { host: cfg.host, user: cfg.user, from: cfg.from } : null,
+    sendsFrom: `${SEND_FROM_HOUR}:00 ${TIME_ZONE}`,
+    dueNow: due.map((p) => ({ client: p.client, clientId: p.clientId, kind: p.kind, key: p.key, to: p.to, subject: p.mail.subject })),
+    recent,
+  };
+}
+
+/** Sign in to the mail server without sending anything. */
+export async function checkMailLogin(viewer: Viewer) {
+  assertAdmin(viewer);
+  return verifySmtp();
+}
+
+/** Send what's due now for this agency (the same as the hourly job, without waiting for it). */
+export async function sendDueEmails(viewer: Viewer) {
+  assertAdmin(viewer);
+  if (!smtpConfig()) throw new Error("SMTP_HOST is not set, so nothing can be sent. docs/client-emails.md, Setup.");
+  return runClientEmails(new Date(), { agencyId: viewer.agencyId, anyHour: true });
+}
+
+export async function setUpdateEmails(viewer: Viewer, clientId: string, on: boolean) {
+  assertAdmin(viewer);
+  const id = await resolveClientId(viewer, clientId);
+  await db.update(clients).set({ updateEmails: on }).where(eq(clients.id, id));
+  return { clientId: id, updateEmails: on };
+}
+
+export type Announcement = {
+  /** Unique per announcement, e.g. the release date "2026-12-02". A client gets each one once. */
+  release: string;
+  title: string;
+  summary: string[];
+  sections: UpdateSection[];
+  changelogUrl?: string;
+};
+
+/**
+ * "New in your portal". Without send it only shows the email and who would get it. testTo sends
+ * one copy to that address and records nothing. send: true emails every client with update
+ * emails on (or just clientIds), once per release.
+ */
+export async function announceUpdate(
+  viewer: Viewer,
+  a: Announcement,
+  opts: { send?: boolean; testTo?: string; clientIds?: string[] } = {},
+) {
+  assertAdmin(viewer);
+  const changelogUrl = a.changelogUrl || `${CHANGELOG_URL}#${a.release}`;
+  const render = (names: string[]) =>
+    updateEmail({ names, title: a.title, summary: a.summary, sections: a.sections, changelogUrl, portalUrl: `${appUrl()}/portal` });
+
+  if (opts.testTo) {
+    const mail = render([]);
+    await sendMail({ to: [opts.testTo], ...mail });
+    return { test: true, sentTo: opts.testTo, subject: mail.subject };
+  }
+
+  const ids = opts.clientIds?.length ? await Promise.all(opts.clientIds.map((c) => resolveClientId(viewer, c))) : null;
+  const targets = await db
+    .select({ id: clients.id, name: clients.name, updateEmails: clients.updateEmails })
+    .from(clients)
+    .where(and(eq(clients.agencyId, viewer.agencyId), ids ? inArray(clients.id, ids) : undefined));
+  const people = await recipientsByClient(targets.map((t) => t.id));
+  const already = await db
+    .select({ clientId: emailSends.clientId, status: emailSends.status })
+    .from(emailSends)
+    .where(and(eq(emailSends.agencyId, viewer.agencyId), eq(emailSends.kind, "update"), eq(emailSends.key, a.release)));
+
+  const plan = targets.map((t) => {
+    const to = people.get(t.id) ?? [];
+    const prior = already.find((s) => s.clientId === t.id);
+    const skip = !t.updateEmails ? "update emails off" : !to.length ? "no portal login" : prior && prior.status !== "failed" ? `already ${prior.status}` : null;
+    return { t, to, skip };
+  });
+
+  if (!opts.send) {
+    const sample = render(plan.find((p) => !p.skip)?.to.map((p) => p.name) ?? []);
+    return {
+      preview: true,
+      subject: sample.subject,
+      text: sample.text,
+      changelogUrl,
+      clients: plan.map((p) => ({ client: p.t.name, clientId: p.t.id, to: p.to.map((x) => x.email), skip: p.skip })),
+      next: "Show this to Lucca. Only after he says yes, call again with send: true.",
+    };
+  }
+
+  const results: SendResult[] = [];
+  for (const p of plan) {
+    if (p.skip) {
+      results.push({ clientId: p.t.id, client: p.t.name, kind: "update", key: a.release, to: p.to.map((x) => x.email), outcome: "skipped", error: p.skip });
+      continue;
+    }
+    results.push(
+      await claimAndSend({
+        agencyId: viewer.agencyId,
+        clientId: p.t.id,
+        client: p.t.name,
+        kind: "update",
+        key: a.release,
+        to: p.to.map((x) => x.email),
+        mail: render(p.to.map((x) => x.name)),
+        detail: { title: a.title, changelogUrl },
+      }),
+    );
+  }
+  return { preview: false, results };
+}

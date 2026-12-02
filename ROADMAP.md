@@ -61,9 +61,12 @@ Quick wins that protect what's live.
 
 ## Phase 1.5: Email
 
-londonmarketingsolutions.ca is on Cloudflare, so we can send from `portal@londonmarketingsolutions.ca`
-through a free transactional service (e.g. Resend, ~3,000 emails/month free; DNS records in
-Cloudflare).
+Sending is set up (2026-12-02): hello@londonmarketingsolutions.ca through Google Workspace's SMTP,
+with a send log so nothing goes twice. docs/client-emails.md.
+
+- [x] Email the client when their monthly **invoice is out**, **3 days before it is due** if unpaid
+      (autopay clients get a heads-up instead), and when their **monthly report** is published
+- [x] "New in your portal" announcements, sent only when asked, linking to the website's Updates page
 
 - [ ] Self-service **"Forgot password?"** (replaces admin-made reset links)
 - [ ] Email to the client when their sign-up is **approved**
@@ -115,7 +118,6 @@ know.
 |---|---|
 | Portal product name | Phase 3 |
 | Pricing for agencies; whether there's a premium client tier | Phase 3 |
-| Which email service (Resend vs. others) | Phase 1.5 |
 | Analytics source if a client's site isn't on Cloudflare | Phase 2 |
 | Merge LMS Dash and the portal behind one login (portal as the sign-in, Dash trusts it) or one app | After the Dash sync has run a month |
 

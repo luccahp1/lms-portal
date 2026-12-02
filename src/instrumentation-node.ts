@@ -2,6 +2,7 @@ import { refreshAllStats } from "@/lib/stats/refresh";
 import { publishDueReports } from "@/lib/data/monthly-reports";
 import { closeAllStreams } from "@/lib/live/hub";
 import { runAutopay } from "@/lib/data/autopay";
+import { runClientEmails } from "@/lib/data/emails";
 
 // Next's own SIGTERM handler waits for open connections before exiting; end the live
 // streams so a restart takes a moment instead of systemd's 90 s stop timeout.
@@ -35,4 +36,16 @@ if (process.env.NODE_ENV === "production" && process.env.AUTOPAY !== "off") {
       .catch((err) => console.error("autopay run failed", err));
   setTimeout(charge, 60_000);
   setInterval(charge, HOUR_MS);
+}
+
+// Client emails (docs/client-emails.md): the month's invoice, the 3-days-before reminder and the
+// monthly report, from 8 am Toronto time. Every email is sent once however often this runs. Needs
+// SMTP_HOST; CLIENT_EMAILS=off skips it. "New in your portal" emails never go from here.
+if (process.env.NODE_ENV === "production" && process.env.CLIENT_EMAILS !== "off") {
+  const mail = () =>
+    runClientEmails()
+      .then((r) => r.forEach((s) => console.log(`client email ${s.kind} ${s.key} for ${s.client}: ${s.outcome}${s.error ? ` (${s.error})` : ""}`)))
+      .catch((err) => console.error("client emails failed", err));
+  setTimeout(mail, 120_000);
+  setInterval(mail, HOUR_MS);
 }
