@@ -2,6 +2,12 @@
 
 ## 2026-12-02: Monthly reports publish themselves on the 1st
 
+**Deployed 2026-12-02 21:23 UTC** as 3faee54 + this change only (autopay a7c38c0 left out: not ready
+to go live). 0015 applied; the first run published Maple's November report. Backups:
+`/srv/backups/lms-portal/*.20261202-212208.pre-reports`. Rollback: `rm -rf current && cp -a
+/srv/backups/lms-portal/current.20261202-212208.pre-reports current`, restart `lms-portal`. The
+server's `src/` is that tree, not main: the next deploy of main brings autopay with it.
+
 Checked first: nothing sent a report on the 1st. There was no job anywhere (no timer on
 luccaserver, nothing in the portal or Dash), and Maple's only update was the Nov 16 note.
 
@@ -25,8 +31,10 @@ luccaserver, nothing in the portal or Dash), and Maple's only update was the Nov
   (print styles in `globals.css`). `features/Results.tsx` is down to `positionText`.
 - Checks: typecheck, lint (the one old warning), 160 tests (6 new in
   `tests/monthly-reports.test.ts`), seeded local portal at 1440 and 375 px, no console errors.
-- **Deploy** (ask Lucca first): migration 0015, then the first hourly run 30 s after start
-  publishes November for Maple. Reconnect the `lms-portal` MCP client for the new tools.
+- **Migration order**: 0015's `when` in `drizzle/meta/_journal.json` is set 1 ms before 0014_autopay's on
+  purpose. The migrator runs anything newer than the last applied timestamp, and 0015 shipped to
+  production before autopay; with its real timestamp, 0014 would be skipped when autopay deploys.
+  A local dev database that already has 0014 but not 0015 skips 0015: recreate it.
 
 ## 2026-12-02: Autopay (not deployed)
 
