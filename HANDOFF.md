@@ -2,6 +2,12 @@
 
 ## 2026-12-02: Monthly reports publish themselves on the 1st
 
+**Deployed 2026-12-02 21:23 UTC** as 3faee54 + this change only (autopay a7c38c0 left out: not ready
+to go live). 0015 applied; the first run published Maple's November report. Backups:
+`/srv/backups/lms-portal/*.20261202-212208.pre-reports`. Rollback: `rm -rf current && cp -a
+/srv/backups/lms-portal/current.20261202-212208.pre-reports current`, restart `lms-portal`. The
+server's `src/` is that tree, not main: the next deploy of main brings autopay with it.
+
 Checked first: nothing sent a report on the 1st. There was no job anywhere (no timer on
 luccaserver, nothing in the portal or Dash), and Maple's only update was the Nov 16 note.
 
