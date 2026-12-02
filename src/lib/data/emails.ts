@@ -6,6 +6,8 @@
  *              this month (LMS Dash drafts the monthly invoice on the 1st; it goes once it's sent).
  *  - due_soon: 3 days before an invoice is due, only if something is still left on it and no online
  *              payment for it is on its way. On autopay it's a heads-up that the charge is coming.
+ *  - autopay_failed: an automatic charge failed (within the last 3 days) and the invoice is still
+ *              unpaid, with Stripe's reason. Autopay never retries, so the client has to pay it.
  *  - report:   when last month's monthly report is published (emailed_at null), with its highlights.
  *  - update:   "new in your portal", only through announceUpdate with send: true (MCP
  *              announce_portal_update). Nothing scheduled ever sends one.
@@ -23,14 +25,14 @@ import { db } from "@/db";
 import { agencies, autopay, clients, emailSends, invoices, monthlyReports, onlinePayments, users } from "@/db/schema";
 import { autopayDay } from "@/lib/billing";
 import { sendMail, smtpConfig, verifySmtp } from "@/lib/email/send";
-import { billingEmail, dueSoonEmail, reportEmail, updateEmail, type BillingLine, type Rendered, type UpdateSection } from "@/lib/email/messages";
+import { autopayFailedEmail, billingEmail, dueSoonEmail, reportEmail, updateEmail, type BillingLine, type Rendered, type UpdateSection } from "@/lib/email/messages";
 import { dueReportMonth } from "@/lib/monthly-report";
 import { TIME_ZONE } from "@/lib/format";
 import { leftOn } from "./invoices";
 import { inFlight } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
 
-export type EmailKind = "billing" | "due_soon" | "report" | "update";
+export type EmailKind = "billing" | "due_soon" | "autopay_failed" | "report" | "update";
 
 /** Scheduled emails wait until this hour (Toronto time), so nobody gets a bill at 1 am. */
 export const SEND_FROM_HOUR = 8;
@@ -196,6 +198,8 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
       // The billing email lists every open invoice, so one that just went (or goes now) is reminder enough.
       if (billedJustNow.has(i.number) || out.some((o) => o.clientId === c.id && o.kind === "billing")) continue;
       if (!open(c.id, "due_soon", i.number)) continue;
+      // A recent failed automatic charge gets its own email, which already asks them to pay.
+      if (mine.some((p) => p.status === "failed" && p.autoInvoice === i.number && at.getTime() - p.updatedAt.getTime() <= REMIND_DAYS_BEFORE * 86_400_000)) continue;
       const auto = autopayWillPay(ap, i, mine, today);
       out.push({
         agencyId: c.agencyId,
@@ -209,6 +213,29 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
           names,
           invoice: { number: i.number, description: i.description, dueOn: i.dueOn, amountCents: i.amountCents, leftCents: leftOn(i) },
           autopay: auto ? { on: autopayDay(i.dueOn), label } : null,
+          billingUrl,
+        }),
+      });
+    }
+
+    // An automatic charge failed: they have to pay it themselves.
+    for (const p of mine) {
+      if (p.status !== "failed" || !p.autoInvoice || at.getTime() - p.updatedAt.getTime() > REMIND_DAYS_BEFORE * 86_400_000) continue;
+      const inv = owed.find((i) => i.number === p.autoInvoice);
+      if (!inv || !open(c.id, "autopay_failed", p.id)) continue;
+      out.push({
+        agencyId: c.agencyId,
+        clientId: c.id,
+        client: c.name,
+        kind: "autopay_failed",
+        key: p.id,
+        to: emails,
+        detail: { invoice: inv.number, problem: p.problem },
+        mail: autopayFailedEmail({
+          names,
+          invoice: { number: inv.number, description: inv.description, dueOn: inv.dueOn, leftCents: leftOn(inv) },
+          label: ap?.label || "your saved card or bank account",
+          problem: p.problem,
           billingUrl,
         }),
       });

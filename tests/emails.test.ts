@@ -194,13 +194,30 @@ describe("scheduled client emails", () => {
     expect(catcher.messages[1]!.text).toContain("Visa ending 4242");
   });
 
-  it("a failed autopay charge gets the ordinary reminder", async () => {
+  it("a failed autopay charge gets a failed-charge email instead of the heads-up", async () => {
     const { agency, clientA } = await makeAgency();
     await db.insert(autopay).values({ clientId: clientA.client.id, agencyId: agency.id, status: "active", paymentMethodId: "pm_x", label: "Visa", activeSince: new Date("2026-11-01T15:00:00Z") });
     const a = await invoice(agency.id, clientA.client.id, { issuedOn: "2026-11-20", dueOn: "2026-12-14" });
     await db.insert(onlinePayments).values({ agencyId: agency.id, clientId: clientA.client.id, kind: "invoice", invoiceNumbers: [a.number], amountCents: 36500, status: "failed", autoInvoice: a.number });
-    await runClientEmails(at("2026-12-13"));
-    expect(catcher.messages[0]!.subject).toBe(`Reminder: invoice ${a.number} is due Dec 14, 2026`);
+    await db
+      .update(onlinePayments)
+      .set({ problem: "Your card was declined.", updatedAt: at("2026-12-13", 13) })
+      .where(eq(onlinePayments.autoInvoice, a.number));
+    const r = await runClientEmails(at("2026-12-13"));
+    expect(r.map((x) => x.kind)).toEqual(["autopay_failed"]); // one email, not a reminder as well
+    expect(catcher.messages[0]!.subject).toBe(`Autopay couldn't pay invoice ${a.number}`);
+    expect(catcher.messages[0]!.text).toContain("but it didn't go through: your card was declined.");
+    expect(await runClientEmails(at("2026-12-13", 16))).toEqual([]);
+  });
+
+  it("an old failed autopay charge, or one since paid, emails nothing", async () => {
+    const { agency, clientA } = await makeAgency();
+    const a = await invoice(agency.id, clientA.client.id, { issuedOn: "2026-10-01", dueOn: "2026-10-16" });
+    await db.insert(onlinePayments).values({ agencyId: agency.id, clientId: clientA.client.id, kind: "invoice", invoiceNumbers: [a.number], amountCents: 36500, status: "failed", autoInvoice: a.number, updatedAt: at("2026-10-15") });
+    expect(await planClientEmails(at("2026-12-01"))).toEqual([]);
+    await db.update(onlinePayments).set({ updatedAt: at("2026-11-30") }).where(eq(onlinePayments.autoInvoice, a.number));
+    await db.update(invoices).set({ status: "paid" }).where(eq(invoices.id, a.id));
+    expect(await planClientEmails(at("2026-12-01"))).toEqual([]);
   });
 
   it("emails last month's report with its highlights and sets emailed_at", async () => {

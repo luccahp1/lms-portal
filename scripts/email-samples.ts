@@ -7,7 +7,7 @@
 // With the real SMTP settings from .env (npx tsx --env-file=.env ...) it sends them for real, so
 // only ever give it your own address.
 import { sendMail, smtpConfig } from "@/lib/email/send";
-import { billingEmail, dueSoonEmail, reportEmail, updateEmail } from "@/lib/email/messages";
+import { autopayFailedEmail, billingEmail, dueSoonEmail, reportEmail, updateEmail } from "@/lib/email/messages";
 
 const to = process.argv[2];
 if (!to || !to.includes("@")) throw new Error("Usage: email-samples.ts <your address>");
@@ -31,6 +31,7 @@ const samples = [
   billingEmail({ names, month: "2026-12", today: "2026-12-01", lines: [{ ...monthly, leftCents: 34675, autopayOn: "2026-12-15" }], owingCents: 34675, autopayLabel: "Visa ending 4242", billingUrl }),
   dueSoonEmail({ names, invoice: { ...monthly, amountCents: 36500, leftCents: 16500 }, billingUrl }),
   dueSoonEmail({ names, invoice: { ...monthly, amountCents: 34675, leftCents: 34675 }, autopay: { on: "2026-12-15", label: "Visa ending 4242" }, billingUrl }),
+  autopayFailedEmail({ names, invoice: { ...monthly, leftCents: 34675 }, label: "Visa ending 4242", problem: "Your card was declined.", billingUrl }),
   reportEmail({
     names,
     month: "2026-11",

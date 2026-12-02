@@ -8,6 +8,7 @@ account without opening the portal. Each email goes to every active portal login
 |---|---|---|
 | **Your December invoice is ready** | From 8 am on the 1st, or the first hourly run after that once the client has a *sent* invoice dated this month | `billing` / `YYYY-MM` |
 | **Reminder: invoice X is due Dec 16** | 3 days before an invoice's due date (and up to the day before), only if something is still left on it | `due_soon` / invoice number |
+| **Autopay couldn't pay invoice X** | The first run after an automatic charge fails (within 3 days of it failing), if the invoice still has something left on it | `autopay_failed` / the online payment's id |
 | **Your November report is ready** | From 8 am once last month's report is published (`monthly_reports.emailed_at` null) | `report` / `YYYY-MM` |
 | **New in your portal: ...** | Only when someone runs MCP `announce_portal_update` with `send: true` | `update` / release id |
 
@@ -52,8 +53,20 @@ on with a saved method, the invoice came due while autopay was on, no automatic 
 yet, same rule as `runAutopay`), the reminder becomes a heads-up: "Autopay will pay invoice X on
 Dec 15", with the amount and the saved card or bank account, and nothing to do. It is the usual
 courtesy before a pre-authorized debit and gives them a chance to change the card first. If
-the automatic charge already failed, they get the ordinary "please pay" reminder. The billing email
+the automatic charge failed (it runs the day before the due date, after the heads-up), they get
+the "Autopay couldn't pay" email below instead of a second reminder. An invoice autopay won't
+charge (it was due before autopay went on, or an earlier charge for it failed) gets the ordinary
+"please pay" reminder. The billing email
 on the 1st says the same: "You're on autopay, so there's nothing to do".
+
+**Autopay failed.** Autopay never retries a failed charge (docs/autopay.md), so the client has to
+pay it: the email gives Stripe's reason (`online_payments.problem`) and a Pay now link. It is found
+by the hourly job from failed rows with `auto_invoice` set, so autopay's own code needs no hook.
+Only failures from the last 3 days, so a deploy doesn't dig up old ones.
+
+**PAD notice.** For a bank account on autopay, the billing email on the 1st (amount and the debit
+date) is the pre-debit notice docs/autopay.md relies on, so its date comes from the same
+`autopayDay()` the charge uses.
 
 **Report email.** One per published report for last month that has `emailed_at` null, with its
 `data.highlights` as bullets and a link to `/portal/reports?month=YYYY-MM`; then `emailed_at` is set.

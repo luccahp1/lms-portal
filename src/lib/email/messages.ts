@@ -132,6 +132,34 @@ export function dueSoonEmail(input: {
   });
 }
 
+/* ── Autopay couldn't charge ─────────────────────────────────────────── */
+
+export function autopayFailedEmail(input: {
+  names: string[];
+  invoice: { number: string; description: string; dueOn: string; leftCents: number };
+  label: string;
+  problem: string;
+  billingUrl: string;
+}): Rendered {
+  const { invoice: i } = input;
+  const raw = input.problem.trim().replace(/\.$/, "");
+  // Stripe's reasons are sentences ("Your card was declined"); after a colon they read lower case.
+  const why = /^[A-Z][a-z]/.test(raw) ? raw[0]!.toLowerCase() + raw.slice(1) : raw;
+  return done(`Autopay couldn't pay invoice ${i.number}`, {
+    preheader: `Please pay ${formatMoney(i.leftCents)} from your Billing page.`,
+    kicker: "Billing · autopay",
+    title: `Autopay couldn't pay invoice ${i.number}`,
+    blocks: [
+      { p: greeting(input.names) },
+      { p: `We tried to charge ${formatMoney(i.leftCents)} to ${input.label} for invoice ${i.number}, but it didn't go through${why ? `: ${why}` : ""}.` },
+      { rows: [{ label: i.description || `Invoice ${i.number}`, sub: `${i.number} · due ${formatDate(i.dueOn)}`, value: formatMoney(i.leftCents), strong: true }] },
+      { p: "Please pay it from your Billing page. Autopay doesn't try the same invoice again, so it's worth checking the card or bank account on file before next month." },
+      { button: { label: "Pay now", href: input.billingUrl } },
+    ],
+    footer: ACCOUNT_FOOTER,
+  });
+}
+
 /* ── Monthly report ready ────────────────────────────────────────────── */
 
 export function reportEmail(input: { names: string[]; month: string; highlights: string[]; reportUrl: string }): Rendered {

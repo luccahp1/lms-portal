@@ -1,5 +1,48 @@
 # Handoff
 
+## 2026-12-02: Client emails (not deployed)
+
+Clients now get emails from hello@londonmarketingsolutions.ca. Everything is in
+docs/client-emails.md (rules, why the portal sends and not Dash, setup).
+
+- **Scheduled, from 8 am Toronto time** (hourly job, `runClientEmails` in `src/lib/data/emails.ts`):
+  the month's invoice once a sent invoice dated this month exists (Dash's monthly invoice is a
+  draft until someone sends it); a reminder 3 days before an invoice is due if anything is left on
+  it and no online payment for it is on its way; the monthly report with its highlights, then
+  `emailed_at`. **Autopay**: the reminder becomes "Autopay will pay invoice X on Dec 15" (same rule
+  as `runAutopay`, confirmed with the autopay session). A failed automatic charge gets its own
+  email ("Autopay couldn't pay invoice X", Stripe's reason, Pay now), found by the hourly job from
+  failed `auto_invoice` rows, so autopay.ts is unchanged.
+- **Announcements** only through MCP `announce_portal_update` (preview by default, `testTo`, then
+  `send: true` after Lucca's yes). They link to the new https://londonmarketingsolutions.ca/updates.html
+  (lms-website b15e518, patch notes v1.0 to v1.7 from this file's history; v1.8 is written and
+  commented out until this deploys). `set_client_update_emails` turns them off per client.
+- **Never twice**: `email_sends` (migration 0016), one row per (client, kind, key) inserted before
+  sending; failed sends retried up to 3 times; a crash mid-send is never retried.
+  `clients.update_emails` (default on). MCP also: `client_email_status`, `check_mail_login`,
+  `send_due_client_emails`.
+- **Sending**: nodemailer to smtp.gmail.com:465 as hello@ (the domain is on Google Workspace; DKIM
+  and SPF are already published). `SMTP_HOST` empty = nothing sent. `scripts/mail-catcher.ts` is a
+  local fake SMTP server (tests use it); `scripts/email-samples.ts` sends one of each email to one
+  address. New dep: `nodemailer`.
+- Checks: typecheck, lint (the one old warning), full suite against embedded Postgres 16
+  (`tests/emails.test.ts`: 20 tests, fake SMTP), production build. All seven emails rendered through
+  the catcher and checked at 700 and 375 px. The production build (standalone `server.js`, seeded
+  local DB) sent the demo client's December billing email from its hourly job to the catcher.
+  No real email was sent.
+
+**Lucca has to** (docs/client-emails.md, Setup): make an app password for hello@ (2-Step
+Verification on), put `SMTP_HOST/PORT/USER/PASS` in the server `.env`, and ideally add a DMARC TXT
+record. Then deploy (migration 0016). Main also carries autopay, which the reports deploy left
+out as not ready, so this goes live together with autopay once its go-live steps (below) are done.
+
+**What goes out on the first run after deploy** (checked on production 2026-12-02): Maple's November
+report email (published 21:23 UTC today, `emailed_at` empty). Maple's December invoice LMS-0006 is
+a draft; once it's sent in Dash, Maple gets the billing email listing LMS-0002 ($250 left, past
+due), LMS-0004 ($50, past due) and LMS-0006 ($365, due Dec 16), then the reminder on Dec 13 if
+LMS-0006 is still unpaid. To see it before anything goes: start with `CLIENT_EMAILS=off`, run
+`client_email_status` (dueNow), then remove the line and restart.
+
 ## 2026-12-02: Monthly reports publish themselves on the 1st
 
 **Deployed 2026-12-02 21:23 UTC** as 3faee54 + this change only (autopay a7c38c0 left out: not ready
