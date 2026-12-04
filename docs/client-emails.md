@@ -120,12 +120,14 @@ replace the password, paste it on the server so it never shows on screen, and st
 Windows clipboard adds (a trailing `\r` makes Gmail refuse the login):
 `read -rs p; p=${p%$'\r'}; p=${p// /}; sed -i "s|^SMTP_PASS=.*|SMTP_PASS=$p|" .env; unset p`.
 
+Deployed 2026-12-04 with `CLIENT_EMAILS=off`. To see every email in hello@'s Gmail as a draft
+(the real ones the job would send now, plus a sample of each kind), sending nothing: in
+`/srv/apps/lms-portal/src`, `npx tsx --env-file=.env scripts/email-samples.ts --drafts`.
+
 Still to do, each after Lucca's OK:
 
-1. Deploy (migration 0016) and restart. MCP `check_mail_login` signs in without sending anything.
-2. Send yourself the samples: on the server,
-   `npx tsx --env-file=.env scripts/email-samples.ts hello@londonmarketingsolutions.ca`.
-3. After a few weeks of clean DMARC reports, tighten to `p=quarantine`.
+1. Remove `CLIENT_EMAILS=off` from `.env` and restart `lms-portal` to start sending.
+2. After a few weeks of clean DMARC reports, tighten to `p=quarantine`.
 
 `CLIENT_EMAILS=off` in `.env` stops the scheduled emails without a deploy. Gmail allows about 2,000
 emails a day per account, far above what the portal sends.

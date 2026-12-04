@@ -1,6 +1,25 @@
 # Handoff
 
-## 2026-12-02: Client emails (not deployed)
+## 2026-12-04: Client emails and autopay deployed, emails held
+
+**Deployed b734de1** (this brings autopay, 0014, and client emails, 0016) and LMS Dash b30af7d (the
+autopay discount line). `CLIENT_EMAILS=off` is in the server `.env`, so the hourly job sends
+nothing: Lucca wants to look at the drafts first. `email_sends` is empty. Backups:
+`/srv/backups/lms-portal/*.20261204-222219.pre-emails` (src tgz, current, env, db dump); the old
+tree is at `/srv/apps/lms-portal/src.old`. Rollback: restore `current` and the db dump, restart.
+The server's `src/` is no longer a copy of a git checkout's working tree: it is `git archive
+origin/main` unpacked, with `node_modules` carried over.
+
+- **Drafts**: `npx tsx --env-file=.env scripts/email-samples.ts --drafts` (in `src/` on the server)
+  saved 8 drafts in hello@'s Gmail: the real one that would go now (Maple's November report, to
+  office@maplerental.ca) and a sample of every kind. Drafts are addressed to hello@, not the client.
+- **To start sending**: remove `CLIENT_EMAILS=off` from `/srv/apps/lms-portal/.env` and restart
+  `lms-portal`. The first run after 8 am sends Maple's November report.
+- **Autopay is not ready for a client to use**: the live restricted key can't read Customers (and
+  can't read webhook endpoints, so the events couldn't be checked). Before a client sets autopay up,
+  give the key write on Customers and PaymentMethods and add the events in docs/autopay.md, Setup.
+
+## 2026-12-02: Client emails
 
 Clients now get emails from hello@londonmarketingsolutions.ca. Everything is in
 docs/client-emails.md (rules, why the portal sends and not Dash, setup).
