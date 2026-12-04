@@ -31,9 +31,10 @@ docs/client-emails.md (rules, why the portal sends and not Dash, setup).
   local DB) sent the demo client's December billing email from its hourly job to the catcher.
   No real email was sent.
 
-**Lucca has to** (docs/client-emails.md, Setup): make an app password for hello@ (2-Step
-Verification on), put `SMTP_HOST/PORT/USER/PASS` in the server `.env`, and ideally add a DMARC TXT
-record. Then deploy (migration 0016). Main also carries autopay, which the reports deploy left
+**Setup done 2026-12-04** (docs/client-emails.md, Setup): app password for hello@, `SMTP_*` in the
+server `.env` (backup `/srv/backups/lms-portal/env.20261204-220913.pre-smtp.bak`), Gmail login
+checked without sending, DMARC `p=none` published. The running build predates the emails, so the
+settings do nothing until the deploy (migration 0016), which waits for Lucca's OK. Main also carries autopay, which the reports deploy left
 out as not ready, so this goes live together with autopay once its go-live steps (below) are done.
 
 **What goes out on the first run after deploy** (checked on production 2026-12-02): Maple's November

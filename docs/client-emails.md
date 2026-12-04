@@ -102,25 +102,30 @@ londonmarketingsolutions.ca mail is on Google Workspace (MX `smtp.google.com`, S
 hello@ with an app password, so Google signs each email for the domain and it lands like any email
 from hello@ (and shows in hello@'s Sent folder).
 
-1. Sign in to https://myaccount.google.com as hello@londonmarketingsolutions.ca. Security >
-   2-Step Verification must be on (app passwords need it; if the page doesn't offer app passwords,
-   the Workspace admin must allow 2-Step Verification for the user).
-2. https://myaccount.google.com/apppasswords: create one named "lms-portal". Copy the 16 letters.
-3. Add to `/srv/apps/lms-portal/.env` on luccaserver:
-   ```
-   SMTP_HOST=smtp.gmail.com
-   SMTP_PORT=465
-   SMTP_USER=hello@londonmarketingsolutions.ca
-   SMTP_PASS=<the app password, no spaces>
-   ```
-   (`MAIL_FROM` defaults to `London Marketing Solutions <hello@londonmarketingsolutions.ca>`.)
-4. Deploy (migration 0016) and restart. MCP `check_mail_login` signs in without sending anything.
-5. Send yourself the samples: on the server,
+Done on 2026-12-04: 2-Step Verification is on for hello@, an app password named "lms-portal"
+exists, the server `.env` has the SMTP settings below (backup of the old file:
+`/srv/backups/lms-portal/env.20261204-220913.pre-smtp.bak`), the Gmail login was checked without
+sending anything, and DMARC is published (TXT `_dmarc` =
+`v=DMARC1; p=none; rua=mailto:hello@londonmarketingsolutions.ca`, Cloudflare, LMS account).
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=hello@londonmarketingsolutions.ca
+SMTP_PASS=<the app password, 16 letters, no spaces>
+```
+
+(`MAIL_FROM` defaults to `London Marketing Solutions <hello@londonmarketingsolutions.ca>`.) To
+replace the password, paste it on the server so it never shows on screen, and strip the `\r` a
+Windows clipboard adds (a trailing `\r` makes Gmail refuse the login):
+`read -rs p; p=${p%$'\r'}; p=${p// /}; sed -i "s|^SMTP_PASS=.*|SMTP_PASS=$p|" .env; unset p`.
+
+Still to do, each after Lucca's OK:
+
+1. Deploy (migration 0016) and restart. MCP `check_mail_login` signs in without sending anything.
+2. Send yourself the samples: on the server,
    `npx tsx --env-file=.env scripts/email-samples.ts hello@londonmarketingsolutions.ca`.
-6. Recommended: add a DMARC record in Cloudflare DNS (LMS account), TXT `_dmarc` =
-   `v=DMARC1; p=none; rua=mailto:hello@londonmarketingsolutions.ca`. Without one, Gmail and
-   Yahoo treat bulk-ish mail from the domain with more suspicion. Tighten to `p=quarantine` once
-   reports look clean.
+3. After a few weeks of clean DMARC reports, tighten to `p=quarantine`.
 
 `CLIENT_EMAILS=off` in `.env` stops the scheduled emails without a deploy. Gmail allows about 2,000
 emails a day per account, far above what the portal sends.
