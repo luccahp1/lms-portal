@@ -13,8 +13,69 @@ account without opening the portal. Each email goes to every active portal login
 | **New in your portal: ...** | Only when someone runs MCP `announce_portal_update` with `send: true` | `update` / release id |
 
 Code: `src/lib/data/emails.ts` (who gets what, the send log), `src/lib/email/messages.ts`
-(wording), `src/lib/email/layout.ts` (the LMS look), `src/lib/email/send.ts` (SMTP). The hourly
-job in `src/instrumentation-node.ts` runs `runClientEmails()`. Tests: `tests/emails.test.ts`.
+(what each email holds), `src/lib/email/copy.ts` (the editable wording and its defaults),
+`src/lib/email/rich.ts` (sanitizer and placeholders), `src/lib/email/layout.ts` (the LMS look),
+`src/lib/email/send.ts` (SMTP). The hourly job in `src/instrumentation-node.ts` runs
+`runClientEmails()`. Switches and saved wording: `src/lib/data/automations.ts`; what LMS Dash's
+Automations tab asks for: `src/lib/data/automation-admin.ts`. Tests: `tests/emails.test.ts`.
+
+## Switches (LMS Dash > Automations)
+
+Lucca turns each automation on or off in LMS Dash's Automations tab. The switches live here, in
+`automation_settings` (one row per agency and key, with who changed it and when; migration 0017),
+because the portal's hourly job is what reads them. Dash only shows and changes them through MCP.
+
+| Key | Off means |
+|---|---|
+| `client_emails` | The main switch. No scheduled email goes to any client, whatever the others say. |
+| `billing` | No monthly invoice email. |
+| `due_soon` | No reminder 3 days before an invoice is due (both the regular and the autopay version). |
+| `autopay_failed` | No "Autopay couldn't pay" email. |
+| `report` | No monthly report email. `emailed_at` stays empty, so the report goes once the switch is on. |
+| `autopay` | `runAutopay` charges nothing. Saved cards and bank accounts stay saved. |
+
+**Every switch starts off.** No row means off, so deploying this changed nothing. An email goes
+only when the main switch and its own switch are both on. The `.env` lines stay above the switches
+as hard stops: `CLIENT_EMAILS=off` stops every scheduled email and `AUTOPAY=off` stops every charge,
+whatever the tab says. Portal update announcements have no switch; they only go by hand (below).
+
+For each switch the tab shows what would go out right now if it were on (`planClientEmails`, and
+`planAutopay` for charges), what is holding it (an `.env` line, no SMTP or Stripe, not the
+production server, or the main switch), and "Going out this hour" lists what the job would send
+with the switches as they are. MCP: `automation_status`, `set_automation`.
+
+## Editing the wording
+
+Every email's wording can be edited in the tab: subject, preview line, small heading, title, every
+paragraph, button labels and footer, for billing, both reminders, autopay failed, the report and
+update announcements. The invoice table, the totals and the report highlights still come from the
+data. The default wording is in `src/lib/email/copy.ts`; an email with no saved wording uses it,
+word for word what it said before this existed. Saved wording is one `email_templates` row per
+agency and kind (migration 0017).
+
+- **Placeholders** are `{name}`, inserted from a menu in the editor and shown as chips. Each email
+  allows its own list (`KINDS` in copy.ts). An unknown placeholder, or a required field left empty,
+  stops the save with a message naming the field. A placeholder the email has no value for at send
+  time (say `{card}` with no saved card) stops that email and logs it, rather than sending a gap.
+- **Formatting**: bold, italic, underline, links, text size, colour, alignment, bullet lists and two
+  heading sizes. `rich.ts` keeps only those, drops everything else (scripts, iframes, `javascript:`
+  links, classes, unknown styles), and `layout.ts` draws them with inline styles, so the result
+  works in mail apps. The plain-text part is built from the same blocks.
+- **Reset to default** deletes the saved row.
+- **Preview** is drawn by the same `renderEmail`, with sample numbers or a real client's
+  (`previewEmail` in emails.ts). **Send me a test** sends one copy to hello@ only, subject marked
+  `[Test]`. **Save as Gmail draft** puts it in hello@'s Drafts, addressed to hello@
+  (`src/lib/email/drafts.ts`, also used by `scripts/email-samples.ts --drafts`). Neither writes to
+  `email_sends`, so a test never stops the real email.
+
+MCP: `list_email_templates`, `get_email_template`, `save_email_template`, `reset_email_template`,
+`preview_email_template`, `send_test_email`, `save_email_draft`.
+
+**The monthly report page** (`/portal/reports/...`) is not editable from the tab yet. It has no
+intro paragraph; its headings are fixed strings in the React page. Making them editable would take
+a per-agency `report_copy` row read by the page, editor fields for each heading plus an optional
+intro, and a preview that renders the real page (renderEmail can't draw it). About a day of work;
+waiting on Lucca's call.
 
 ## Who sends: the portal, not LMS Dash
 
@@ -126,7 +187,8 @@ Deployed 2026-12-04 with `CLIENT_EMAILS=off`. To see every email in hello@'s Gma
 
 Still to do, each after Lucca's OK:
 
-1. Remove `CLIENT_EMAILS=off` from `.env` and restart `lms-portal` to start sending.
+1. Remove `CLIENT_EMAILS=off` from `.env` and restart `lms-portal`. Nothing goes yet: Lucca then
+   turns on the main switch and the emails he wants in LMS Dash > Automations.
 2. After a few weeks of clean DMARC reports, tighten to `p=quarantine`.
 
 `CLIENT_EMAILS=off` in `.env` stops the scheduled emails without a deploy. Gmail allows about 2,000
@@ -141,4 +203,5 @@ SMTP_HOST=127.0.0.1 SMTP_PORT=2525 npx tsx scripts/email-samples.ts you@example.
 
 The catcher accepts everything, delivers nothing and writes `NNN.eml` and `NNN.html` into `.mail/`
 (gitignored). Point a dev server at it the same way (`SMTP_HOST=127.0.0.1 SMTP_PORT=2525` in
-`.env.local`) and MCP `send_due_client_emails` sends what is due to the catcher.
+`.env.local`) and MCP `send_due_client_emails` sends what is due to the catcher, for the emails
+whose switches are on. Tests turn switches on with `switchOn()` from `tests/helpers.ts`.

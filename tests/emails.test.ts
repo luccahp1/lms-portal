@@ -6,7 +6,10 @@ import { announceUpdate, planClientEmails, runClientEmails, setUpdateEmails } fr
 import { billingEmail, dueSoonEmail, reportEmail, updateEmail } from "@/lib/email/messages";
 import { callTool } from "@/lib/mcp/protocol";
 import { startCatcher } from "../scripts/mail-catcher";
-import { makeAgency, resetDb } from "./helpers";
+import { makeAgency as newAgency, resetDb, switchOn } from "./helpers";
+import { getTemplate, resetTemplate, saveTemplate, setAutomation, switchesFor } from "@/lib/data/automations";
+import { automationStatus, previewTemplate, sendTestEmail, TEST_TO } from "@/lib/data/automation-admin";
+import { sanitizeRich } from "@/lib/email/rich";
 
 /**
  * Client emails against a real database and a local fake mail server (scripts/mail-catcher.ts):
@@ -43,6 +46,13 @@ async function invoice(agencyId: string, clientId: string, over: Partial<typeof 
     .values({ agencyId, clientId, number: `INV-${Math.random().toString(36).slice(2, 8)}`, description: "Monthly services, December 2026", amountCents: 36500, issuedOn: "2026-12-01", dueOn: "2026-12-16", status: "sent", ...over })
     .returning();
   return row!;
+}
+
+/** An agency with every email switch on, as the scheduled tests below expect. */
+async function makeAgency() {
+  const made = await newAgency();
+  await switchOn(made.agency.id);
+  return made;
 }
 
 const noEmDash = (s: string) => expect(s).not.toMatch(/—/);
@@ -312,5 +322,114 @@ describe("portal update announcements", () => {
     expect(catcher.messages).toHaveLength(0);
     const [c] = await db.select({ updateEmails: clients.updateEmails }).from(clients).where(eq(clients.id, clientA.client.id));
     expect(c!.updateEmails).toBe(true);
+  });
+});
+
+describe("Automations switches", () => {
+  it("start off: nothing scheduled goes until the main switch and the email's own are on", async () => {
+    const { agency, admin, clientA } = await newAgency();
+    await invoice(agency.id, clientA.client.id);
+    expect(Object.values(await switchesFor(agency.id)).every((s) => !s.on)).toBe(true);
+    expect((await planClientEmails(at("2026-12-01"))).map((p) => p.kind)).toEqual(["billing"]); // what would go
+    expect(await runClientEmails(at("2026-12-01"))).toEqual([]);
+
+    await setAutomation(admin, "billing", true, "Lucca");
+    expect(await runClientEmails(at("2026-12-01"))).toEqual([]); // main switch still off
+    await setAutomation(admin, "client_emails", true, "Lucca");
+    await setAutomation(admin, "billing", false, "Evan");
+    expect(await runClientEmails(at("2026-12-01"))).toEqual([]); // its own switch off
+    expect(catcher.messages).toHaveLength(0);
+    expect(await db.select().from(emailSends)).toEqual([]);
+
+    await setAutomation(admin, "billing", true, "Lucca");
+    expect((await runClientEmails(at("2026-12-01"))).map((r) => r.outcome)).toEqual(["sent"]);
+    const s = await switchesFor(agency.id);
+    expect(s.billing).toMatchObject({ on: true, changedBy: "Lucca" });
+    expect(s.billing.changedAt).toBeInstanceOf(Date);
+  });
+
+  it("status shows each switch with what it would send now, and the main switch holding the rest", async () => {
+    const { agency, admin, clientA } = await newAgency();
+    await invoice(agency.id, clientA.client.id, { issuedOn: new Date().toISOString().slice(0, 7) + "-01" });
+    const st = await automationStatus(admin);
+    const billing = st.switches.find((x) => x.key === "billing")!;
+    expect(billing.on).toBe(false);
+    expect(billing.heldBy).toBeTruthy();
+    expect(st.switches.map((x) => x.key)).toEqual(["client_emails", "billing", "due_soon", "autopay_failed", "report", "autopay"]);
+    expect(st.sendingNow).toEqual([]);
+    await callTool(admin, "set_automation", { key: "report", on: true, by: "Lucca" });
+    expect((await switchesFor(agency.id)).report).toMatchObject({ on: true, changedBy: "Lucca" });
+    expect(await callTool(clientA.viewer, "set_automation", { key: "report", on: true })).toMatchObject({ isError: true });
+  });
+});
+
+describe("edited email wording", () => {
+  it("an edited template renders with the real numbers, through the hourly job", async () => {
+    const { agency, admin, clientA } = await makeAgency();
+    await invoice(agency.id, clientA.client.id, { amountCents: 41000 });
+    await saveTemplate(
+      admin,
+      "billing",
+      {
+        subject: "{month} invoice for {client_name}: {amount}",
+        intro: "<p>Thanks for being with us, <b>{first_name}</b>! Here's <span style=\"color:#1b4332;font-size:18px\">{month}</span>.</p><ul><li>Total {amount}</li></ul>",
+        pay_by: "<p style=\"text-align:center\">Due <i>{due_date}</i>. <a href=\"https://example.com/help\">Help</a></p>",
+      },
+      "Lucca",
+    );
+    await runClientEmails(at("2026-12-01"));
+    const m = catcher.messages[0]!;
+    expect(m.subject).toBe(`December invoice for ${clientA.client.name}: $410.00`);
+    expect(m.html).toContain('<strong style="font-weight:700">there</strong>');
+    expect(m.html).toContain('<span style="color:#1B4332;font-size:18px;line-height:1.35">December</span>');
+    expect(m.html).toContain("text-align:center");
+    expect(m.text).toContain("Total: $410.00"); // the invoice table still comes from the data
+    expect(m.text).toContain("Thanks for being with us, there! Here's December.");
+    expect(m.text).toContain("+ Total $410.00");
+    expect(m.text).toContain("Due Dec 16, 2026. Help (https://example.com/help) The Pay button");
+    expect((await getTemplate(admin, "billing")).updatedBy).toBe("Lucca");
+
+    await resetTemplate(admin, "billing");
+    const t = await getTemplate(admin, "billing");
+    expect(t.edited).toBe(false);
+    expect(t.fields.subject).toBe("Your {month} invoice from London Marketing Solutions");
+  });
+
+  it("a bad placeholder is refused with a clear message, and nothing is saved", async () => {
+    const { admin, clientA } = await makeAgency();
+    await expect(saveTemplate(admin, "billing", { intro: "Hi {firstname}" })).rejects.toThrow(/\{firstname\} isn't available in this email/);
+    await expect(saveTemplate(admin, "due_soon", { intro: "Pay {amount by Friday" })).rejects.toThrow(/isn't part of a placeholder/);
+    await expect(saveTemplate(admin, "due_soon", { subject: "Hi {card}" })).rejects.toThrow(/\{card\} isn't available/); // only in the autopay version
+    await expect(saveTemplate(admin, "report", { button_report: "" })).rejects.toThrow(/can't be empty/);
+    expect((await getTemplate(admin, "billing")).edited).toBe(false);
+    const viaMcp = await callTool(admin, "save_email_template", { kind: "billing", fields: { intro: "{oops}" } });
+    expect(viaMcp).toMatchObject({ isError: true });
+    expect(JSON.stringify(viaMcp)).toContain("{oops}");
+    expect(await callTool(clientA.viewer, "get_email_template", { kind: "billing" })).toMatchObject({ isError: true });
+  });
+
+  it("cleans what the editor sends to email-safe HTML", () => {
+    const dirty =
+      '<div onclick="x()">Hi <script>alert(1)</script><b style="position:fixed">there</b><img src=x onerror=alert(1)></div><p><a href="javascript:alert(1)">bad</a> <a href="https://ok.test" target="_blank">ok</a> <font size="5" color="red">big</font></p><style>p{}</style><iframe src="https://x"></iframe><h1>Head</h1><ul><li>one</li><li><u>two</u></li></ul>';
+    expect(sanitizeRich(dirty)).toBe('<p>Hi <strong>there</strong></p><p>bad <a href="https://ok.test">ok</a> <span style="font-size:22px">big</span></p><h2>Head</h2><ul><li>one</li><li><u>two</u></li></ul>');
+  });
+
+  it("previews with a real client's numbers, and a test goes only to hello@ without touching email_sends", async () => {
+    const { agency, admin, clientA } = await makeAgency();
+    await invoice(agency.id, clientA.client.id, { amountCents: 12345 });
+    const p = await previewTemplate(admin, "due_soon", { clientId: clientA.client.id, fields: { intro: "<p>{invoice_number} owes {amount}</p>" } });
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.source).toBe("client");
+    expect(p.text).toContain("owes $123.45");
+    expect(p.to).toEqual([clientA.viewer.email]);
+    expect((await previewTemplate(admin, "report", { clientId: clientA.client.id })).ok).toBe(true); // no report: sample numbers
+    const bad = await previewTemplate(admin, "due_soon", { fields: { intro: "{nope}" } });
+    expect(bad).toMatchObject({ ok: false });
+
+    await sendTestEmail(admin, "due_soon", { clientId: clientA.client.id });
+    expect(catcher.messages.map((m) => m.to)).toEqual([[TEST_TO]]);
+    expect(catcher.messages[0]!.subject).toMatch(/^\[Test\] Reminder: invoice /);
+    expect(await db.select().from(emailSends)).toEqual([]);
   });
 });

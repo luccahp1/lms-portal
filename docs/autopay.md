@@ -45,7 +45,11 @@ invoice and the PDF, and the amount autopay charges is simply what the invoice s
 ## Charging
 
 `runAutopay` runs an hour after start and hourly after that (production only; `AUTOPAY=off` skips
-it). Admins can run it now with the MCP tool `run_autopay`. An invoice is charged when:
+it). Admins can run it now with the MCP tool `run_autopay`. It charges only for agencies whose
+**Autopay charges saved cards** switch is on in LMS Dash > Automations (`automation_settings` key
+`autopay`, off until Lucca turns it on; docs/client-emails.md, Switches). With it off, nothing is
+charged and saved methods stay saved. `planAutopay` lists what it would charge right now; the tab
+shows that list. An invoice is charged when:
 
 - it is sent, with something left on it (its unpaid part is what is charged);
 - its autopay day (the day before it is due, Toronto time) has come;

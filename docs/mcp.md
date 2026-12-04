@@ -40,6 +40,12 @@ or `destructiveHint` so clients can ask before deleting.
 | `send_due_client_emails` | Send now what the hourly job would send (real clients: check `client_email_status` first) |
 | `announce_portal_update` | "New in your portal" email. Previews unless `send: true`; only when Lucca asks and has approved the preview |
 | `set_client_update_emails` | Turn announcement emails off or on for a client |
+| `automation_status` | The Automations switches (LMS Dash > Automations): each one's state, who changed it, what holds it, and what would go out right now if it were on |
+| `set_automation` | Turn one switch on or off (`client_emails`, `billing`, `due_soon`, `autopay_failed`, `report`, `autopay`) |
+| `list_email_templates` / `get_email_template` | Which emails have edited wording; one email's fields, placeholders and current words |
+| `save_email_template` / `reset_email_template` | Save edited wording (refused with the reason if a placeholder is unknown or a required field is empty); go back to the default |
+| `preview_email_template` | Draw an email with given or saved words, sample numbers or a real client's. Sends nothing |
+| `send_test_email` / `save_email_draft` | One copy to hello@ only, or a draft in hello@'s Gmail. Neither writes to `email_sends` |
 | `list_request_activity` | Requests changed since a time, with comments (Dash resync) |
 | `delete_request` | Remove a test or spam ticket |
 | `list_todos`, `save_todo`, `set_todo_status`, `delete_todo` | The client's To-dos |

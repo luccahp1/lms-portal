@@ -19,6 +19,10 @@
  * Every send is one email_sends row per (client, kind, key), inserted before the email goes, so a
  * rerun, a restart or a second server process never sends it twice. A row left at "sending" by a
  * crash is never retried (it may have gone); a "failed" one is retried up to MAX_ATTEMPTS times.
+ *
+ * Nothing scheduled goes unless the agency's Automations switches (./automations.ts, set in LMS
+ * Dash) allow it: the main "Send client emails automatically" and the email's own. The words come
+ * from the agency's edited templates when there are any (src/lib/email/copy.ts otherwise).
  */
 import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -26,6 +30,9 @@ import { agencies, autopay, clients, emailSends, invoices, monthlyReports, onlin
 import { autopayDay } from "@/lib/billing";
 import { sendMail, smtpConfig, verifySmtp } from "@/lib/email/send";
 import { autopayFailedEmail, billingEmail, dueSoonEmail, reportEmail, updateEmail, type BillingLine, type Rendered, type UpdateSection } from "@/lib/email/messages";
+import type { Copy, TemplateKind } from "@/lib/email/copy";
+import { SAMPLE_HIGHLIGHTS, SAMPLE_UPDATE, sampleEmail } from "@/lib/email/samples";
+import { copiesFor, emailAllowed, switchesFor } from "./automations";
 import { dueReportMonth } from "@/lib/monthly-report";
 import { TIME_ZONE } from "@/lib/format";
 import { leftOn } from "./invoices";
@@ -122,6 +129,8 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
   const withPeople = all.filter((c) => people.has(c.id));
   if (!withPeople.length) return out;
   const ids = withPeople.map((c) => c.id);
+  const copies = new Map<string, Partial<Record<TemplateKind, Copy>>>();
+  for (const a of new Set(withPeople.map((c) => c.agencyId))) copies.set(a, await copiesFor(a));
 
   const [sent, sentInvoices, autopays, pays, reports] = await Promise.all([
     db
@@ -144,6 +153,15 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
   };
 
   for (const c of withPeople) {
+    try {
+      await planClient(c);
+    } catch (err) {
+      console.error(`client emails for ${c.name} could not be planned`, err);
+    }
+  }
+  return out;
+
+  async function planClient(c: (typeof withPeople)[number]) {
     const to = people.get(c.id)!;
     const names = to.map((p) => p.name);
     const emails = to.map((p) => p.email);
@@ -155,6 +173,7 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
       .filter((i) => i.clientId === c.id && leftOn(i) > 0 && !covered.has(i.number))
       .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
     const label = ap?.label || "your saved card or bank account";
+    const copy = copies.get(c.agencyId) ?? {};
 
     // The month's invoice is out.
     const fresh = owed.filter((i) => i.issuedOn.startsWith(month));
@@ -183,6 +202,8 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
           autopayLabel: label,
           payInstructions: c.payInstructions,
           billingUrl,
+          clientName: c.name,
+          copy: copy.billing,
         }),
       });
     }
@@ -214,6 +235,8 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
           invoice: { number: i.number, description: i.description, dueOn: i.dueOn, amountCents: i.amountCents, leftCents: leftOn(i) },
           autopay: auto ? { on: autopayDay(i.dueOn), label } : null,
           billingUrl,
+          clientName: c.name,
+          copy: auto ? copy.due_soon_autopay : copy.due_soon,
         }),
       });
     }
@@ -237,6 +260,8 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
           label: ap?.label || "your saved card or bank account",
           problem: p.problem,
           billingUrl,
+          clientName: c.name,
+          copy: copy.autopay_failed,
         }),
       });
     }
@@ -260,12 +285,11 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
         key: m,
         to: emails,
         detail: { month: m },
-        mail: reportEmail({ names, month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/reports?month=${m}` }),
+        mail: reportEmail({ names, month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/reports?month=${m}`, clientName: c.name, copy: copy.report }),
         after: markEmailed,
       });
     }
   }
-  return out;
 }
 
 export type SendResult = { clientId: string; client: string; kind: EmailKind; key: string; to: string[]; outcome: "sent" | "failed" | "skipped"; error?: string };
@@ -318,7 +342,10 @@ export async function runClientEmails(at: Date = new Date(), only?: { agencyId: 
   if (!smtpConfig()) return [];
   if (!only?.anyHour && hourOf(at) < SEND_FROM_HOUR) return [];
   const out: SendResult[] = [];
-  for (const p of await planClientEmails(at, only)) {
+  const planned = await planClientEmails(at, only);
+  const switches = new Map<string, Awaited<ReturnType<typeof switchesFor>>>();
+  for (const a of new Set(planned.map((p) => p.agencyId))) switches.set(a, await switchesFor(a));
+  for (const p of planned.filter((x) => emailAllowed(switches.get(x.agencyId)!, x.kind))) {
     try {
       out.push(await claimAndSend(p));
     } catch (err) {
@@ -355,10 +382,14 @@ export async function emailStatus(viewer: Viewer, opts: { clientId?: string; lim
     .orderBy(desc(emailSends.createdAt))
     .limit(Math.min(opts.limit ?? 50, 200));
   const due = (await planClientEmails(new Date(), { agencyId: viewer.agencyId })).filter((p) => !cid || p.clientId === cid);
+  const switches = await switchesFor(viewer.agencyId);
   return {
     sending: cfg ? { host: cfg.host, user: cfg.user, from: cfg.from } : null,
     sendsFrom: `${SEND_FROM_HOUR}:00 ${TIME_ZONE}`,
-    dueNow: due.map((p) => ({ client: p.client, clientId: p.clientId, kind: p.kind, key: p.key, to: p.to, subject: p.mail.subject })),
+    /** Held by CLIENT_EMAILS=off in .env, whatever the switches say. */
+    heldByEnv: process.env.CLIENT_EMAILS === "off",
+    // switchedOn: the Automations switches let the hourly job send it. Off ones wait.
+    dueNow: due.map((p) => ({ client: p.client, clientId: p.clientId, kind: p.kind, key: p.key, to: p.to, subject: p.mail.subject, switchedOn: emailAllowed(switches, p.kind) })),
     recent,
   };
 }
@@ -369,7 +400,7 @@ export async function checkMailLogin(viewer: Viewer) {
   return verifySmtp();
 }
 
-/** Send what's due now for this agency (the same as the hourly job, without waiting for it). */
+/** Send what's due now for this agency (the same as the hourly job, switches included, without waiting for it). */
 export async function sendDueEmails(viewer: Viewer) {
   assertAdmin(viewer);
   if (!smtpConfig()) throw new Error("SMTP_HOST is not set, so nothing can be sent. docs/client-emails.md, Setup.");
@@ -404,8 +435,9 @@ export async function announceUpdate(
 ) {
   assertAdmin(viewer);
   const changelogUrl = a.changelogUrl || `${CHANGELOG_URL}#${a.release}`;
+  const copy = (await copiesFor(viewer.agencyId)).update;
   const render = (names: string[]) =>
-    updateEmail({ names, title: a.title, summary: a.summary, sections: a.sections, changelogUrl, portalUrl: `${appUrl()}/portal` });
+    updateEmail({ names, title: a.title, summary: a.summary, sections: a.sections, changelogUrl, portalUrl: `${appUrl()}/portal`, copy });
 
   if (opts.testTo) {
     const mail = render([]);
@@ -463,4 +495,91 @@ export async function announceUpdate(
     );
   }
   return { preview: false, results };
+}
+
+/* ── Previews for the Automations editor ─────────────────────────────── */
+
+export type Preview = { mail: Rendered; to: string[]; client: string | null; source: "sample" | "client"; note: string };
+
+/**
+ * One email drawn with the given words: with made-up numbers, or with a real client's (their
+ * people, open invoices, autopay, last report). When the client has nothing for this email (no
+ * open invoice, no report yet) it falls back to the sample numbers with their name and says so.
+ * Sends nothing and records nothing.
+ */
+export async function previewEmail(agencyId: string, kind: TemplateKind, copy: Copy | null, clientId?: string, at: Date = new Date()): Promise<Preview> {
+  const portal = appUrl();
+  if (!clientId) return { mail: sampleEmail(kind, { portal, copy }), to: [], client: null, source: "sample", note: "Sample numbers." };
+  const [c] = await db
+    .select({ id: clients.id, name: clients.name, payInstructions: agencies.paymentInstructions })
+    .from(clients)
+    .innerJoin(agencies, eq(agencies.id, clients.agencyId))
+    .where(and(eq(clients.id, clientId), eq(clients.agencyId, agencyId)));
+  if (!c) throw new Error("Not found: that client isn't in this agency.");
+  const people = (await recipientsByClient([c.id])).get(c.id) ?? [];
+  const names = people.map((p) => p.name);
+  const to = people.map((p) => p.email);
+  const today = dayOf(at);
+  const billingUrl = `${portal}/portal/billing`;
+  const sample = (why: string): Preview => ({
+    mail: sampleEmail(kind, { portal, copy, names: names.length ? names : undefined, clientName: c.name }),
+    to,
+    client: c.name,
+    source: "sample",
+    note: `${c.name} ${why}, so this shows sample numbers with their name.`,
+  });
+  const real = (mail: Rendered, note = ""): Preview => ({ mail, to, client: c.name, source: "client", note: note || `${c.name}'s real numbers.` });
+
+  const [open, aps, pays, reports] = await Promise.all([
+    db.select().from(invoices).where(and(eq(invoices.clientId, c.id), eq(invoices.status, "sent"))),
+    db.select().from(autopay).where(eq(autopay.clientId, c.id)),
+    db.select().from(onlinePayments).where(eq(onlinePayments.clientId, c.id)),
+    db.select().from(monthlyReports).where(eq(monthlyReports.clientId, c.id)).orderBy(desc(monthlyReports.month)).limit(1),
+  ]);
+  const ap = aps[0];
+  const label = ap?.label || "your saved card or bank account";
+  const covered = new Set(pays.filter(inFlight).flatMap((p) => p.invoiceNumbers));
+  const owed = open.filter((i) => leftOn(i) > 0 && !covered.has(i.number)).sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  const next = owed.find((i) => i.dueOn >= today) ?? owed[0];
+  const asInvoice = (i: (typeof owed)[number]) => ({ number: i.number, description: i.description, dueOn: i.dueOn, amountCents: i.amountCents, leftCents: leftOn(i) });
+
+  switch (kind) {
+    case "billing": {
+      if (!owed.length) return sample("has nothing owing");
+      const lines: BillingLine[] = owed.map((i) => ({ number: i.number, description: i.description, dueOn: i.dueOn, leftCents: leftOn(i), autopayOn: autopayWillPay(ap, i, pays, today) ? autopayDay(i.dueOn) : null }));
+      return real(
+        billingEmail({ names, month: today.slice(0, 7), today, lines, owingCents: lines.reduce((s, l) => s + l.leftCents, 0), autopayLabel: label, payInstructions: c.payInstructions, billingUrl, clientName: c.name, copy }),
+      );
+    }
+    case "due_soon":
+      if (!next) return sample("has no open invoice");
+      return real(dueSoonEmail({ names, invoice: asInvoice(next), billingUrl, clientName: c.name, copy }));
+    case "due_soon_autopay":
+      if (!next) return sample("has no open invoice");
+      return real(
+        dueSoonEmail({ names, invoice: asInvoice(next), autopay: { on: autopayDay(next.dueOn), label: ap?.label || "Visa ending 4242" }, billingUrl, clientName: c.name, copy }),
+        ap?.label ? "" : `${c.name}'s real invoice; they have no saved card, so it shows a sample one.`,
+      );
+    case "autopay_failed": {
+      const failed = pays.filter((p) => p.status === "failed" && p.autoInvoice).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+      const inv = (failed && open.find((i) => i.number === failed.autoInvoice)) || next;
+      if (!inv) return sample("has no open invoice");
+      return real(
+        autopayFailedEmail({ names, invoice: asInvoice(inv), label: ap?.label || "Visa ending 4242", problem: failed?.problem || "Your card was declined.", billingUrl, clientName: c.name, copy }),
+        failed ? "" : `${c.name}'s real invoice; no charge of theirs has failed, so the reason is a sample.`,
+      );
+    }
+    case "report": {
+      const r = reports[0];
+      if (!r) return sample("has no published report yet");
+      const m = String(r.month).slice(0, 7);
+      const highlights = r.data.highlights?.length ? r.data.highlights : SAMPLE_HIGHLIGHTS;
+      return real(reportEmail({ names, month: m, highlights, reportUrl: `${portal}/portal/reports?month=${m}`, clientName: c.name, copy }));
+    }
+    case "update":
+      return real(
+        updateEmail({ names, ...SAMPLE_UPDATE, changelogUrl: CHANGELOG_URL, portalUrl: `${portal}/portal`, copy }),
+        "Their name; the announcement text is a sample, since each announcement brings its own.",
+      );
+  }
 }

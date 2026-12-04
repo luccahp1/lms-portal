@@ -37,6 +37,7 @@ import {
   type SetupIntent,
 } from "@/lib/stripe";
 import { notifyDashActivity } from "@/lib/webhook";
+import { agenciesWith } from "./automations";
 import { leftOn } from "./invoices";
 import { closeOpenPages, hold, inFlight, onlinePayReady, settle, tell, type CheckoutOutcome, type OnlinePayment } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
@@ -304,6 +305,9 @@ export async function runAutopay(at: Date = new Date(), only?: { agencyId: strin
   const out: AutopayRun = { charged: [], checked: 0 };
   if (!stripeConfig()) return out;
   const today = dayOf(at);
+  // The Automations switch (LMS Dash): agencies with it off charge nothing, not even a retry.
+  const allowed = await agenciesWith("autopay");
+  if (!allowed.size) return out;
 
   // Charges Stripe never answered: ask again under the same key while it still remembers it.
   const unanswered = await db
@@ -312,6 +316,7 @@ export async function runAutopay(at: Date = new Date(), only?: { agencyId: strin
     .where(and(isNotNull(onlinePayments.autoInvoice), eq(onlinePayments.status, "open"), eq(onlinePayments.ref, "")));
   for (const row of unanswered) {
     if (only && (row.agencyId !== only.agencyId || (only.clientId && row.clientId !== only.clientId))) continue;
+    if (!allowed.has(row.agencyId)) continue;
     if (at.getTime() - row.createdAt.getTime() > RETRY_HOURS * 3_600_000) {
       await db
         .update(onlinePayments)
@@ -335,14 +340,9 @@ export async function runAutopay(at: Date = new Date(), only?: { agencyId: strin
       ),
     );
   for (const ap of on) {
-    if (!ap.paymentMethodId || !ap.activeSince) continue;
+    if (!ap.paymentMethodId || !ap.activeSince || !allowed.has(ap.agencyId)) continue;
     out.checked++;
-    const since = dayOf(ap.activeSince);
-    const open = await db
-      .select()
-      .from(invoices)
-      .where(and(eq(invoices.clientId, ap.clientId), eq(invoices.status, "sent")));
-    const due = open.filter((i) => leftOn(i) > 0 && autopayDay(i.dueOn) <= today && i.dueOn >= since).sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+    const due = await dueFor(ap, today);
     if (!due.length) continue;
 
     let mine = await db.select().from(onlinePayments).where(eq(onlinePayments.clientId, ap.clientId));
@@ -362,6 +362,45 @@ export async function runAutopay(at: Date = new Date(), only?: { agencyId: strin
       if (!row) continue;
       const outcome = await charge(ap, row, `Invoice ${inv.number}${inv.description ? ", " + inv.description : ""}`.slice(0, 200));
       out.charged.push({ clientId: ap.clientId, invoice: inv.number, amountCents: row.amountCents, outcome });
+    }
+  }
+  return out;
+}
+
+/** Sent invoices of an autopay client whose charge day has come (not yet checked for payments on their way). */
+async function dueFor(ap: Autopay, today: string) {
+  const since = dayOf(ap.activeSince!);
+  const open = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.clientId, ap.clientId), eq(invoices.status, "sent")));
+  return open.filter((i) => leftOn(i) > 0 && autopayDay(i.dueOn) <= today && i.dueOn >= since).sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+}
+
+/**
+ * What runAutopay would charge right now if the switch were on, charging nothing (for the
+ * Automations tab). It skips what runAutopay skips: invoices already charged, or with a payment on
+ * its way. A Pay page left open is not asked about here, so in rare cases it lists one that the
+ * real run then finds paid.
+ */
+export async function planAutopay(viewer: Viewer, at: Date = new Date()) {
+  assertAdmin(viewer);
+  const today = dayOf(at);
+  const on = await db
+    .select({ a: autopay, client: clients.name })
+    .from(autopay)
+    .innerJoin(clients, eq(clients.id, autopay.clientId))
+    .where(and(eq(autopay.status, "active"), eq(autopay.agencyId, viewer.agencyId)));
+  const out: { clientId: string; client: string; invoice: string; amountCents: number; method: string }[] = [];
+  for (const { a: ap, client } of on) {
+    if (!ap.paymentMethodId || !ap.activeSince) continue;
+    const due = await dueFor(ap, today);
+    if (!due.length) continue;
+    const mine = await db.select().from(onlinePayments).where(eq(onlinePayments.clientId, ap.clientId));
+    for (const inv of due) {
+      if (mine.some((p) => p.autoInvoice === inv.number)) continue;
+      if (mine.some((p) => inFlight(p) && (p.kind === "balance" || p.invoiceNumbers.includes(inv.number)))) continue;
+      out.push({ clientId: ap.clientId, client, invoice: inv.number, amountCents: leftOn(inv), method: ap.label });
     }
   }
   return out;

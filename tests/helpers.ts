@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { agencies, clients, users } from "@/db/schema";
+import { agencies, automationSettings, clients, users } from "@/db/schema";
 import type { Viewer } from "@/lib/data/viewer";
 
 export async function resetDb() {
@@ -31,4 +31,13 @@ export async function makeAgency() {
 
 export function toViewer(u: typeof users.$inferSelect): Viewer {
   return { userId: u.id, agencyId: u.agencyId, role: u.role, status: u.status, clientId: u.clientId, name: u.name, email: u.email };
+}
+
+/** Turn Automations switches on for an agency (every switch is off until someone turns it on). */
+export async function switchOn(agencyId: string, ...keys: string[]) {
+  const all = keys.length ? keys : ["client_emails", "billing", "due_soon", "autopay_failed", "report", "autopay"];
+  await db
+    .insert(automationSettings)
+    .values(all.map((key) => ({ agencyId, key, on: true, changedBy: "test" })))
+    .onConflictDoUpdate({ target: [automationSettings.agencyId, automationSettings.key], set: { on: true } });
 }

@@ -10,6 +10,8 @@ import * as filesData from "@/lib/data/files";
 import * as updatesData from "@/lib/data/updates";
 import * as monthlyReportsData from "@/lib/data/monthly-reports";
 import * as emailsData from "@/lib/data/emails";
+import * as automationsData from "@/lib/data/automations";
+import * as automationAdmin from "@/lib/data/automation-admin";
 import * as invoicesData from "@/lib/data/invoices";
 import * as paymentsData from "@/lib/data/payments";
 import * as onlinePayData from "@/lib/data/online-pay";
@@ -25,6 +27,7 @@ import * as intakeData from "@/lib/data/intake";
 import * as reviewData from "@/lib/data/review";
 import { INTAKE_QUESTIONS, STAGES } from "@/lib/intake";
 import { findTemplate, TEMPLATES } from "@/lib/templates";
+import { TEMPLATE_KINDS } from "@/lib/email/copy";
 
 // Everything an agency admin can do in the portal, as MCP tools.
 // Each tool calls the same data-layer function the admin pages use, so tenant
@@ -63,6 +66,7 @@ function appUrl() {
 }
 
 const noInput = z.object({});
+const templateKind = z.enum(TEMPLATE_KINDS).describe("Which email");
 
 /** Opens the portal as this client sees it. Works in a browser logged in as an admin, not over MCP. */
 function previewUrl(clientId: string) {
@@ -312,9 +316,76 @@ export const tools: Tool[] = [
   tool({
     name: "send_due_client_emails",
     description:
-      "Send now what client_email_status lists as dueNow, without waiting for the hourly job or 8 am. These go to real clients: check dueNow with Lucca first. Each email still goes only once.",
+      "Send now what client_email_status lists as dueNow with switchedOn true (the Automations switches in LMS Dash), without waiting for the hourly job or 8 am. These go to real clients: check dueNow with Lucca first. Each email still goes only once.",
     input: noInput,
     run: (viewer) => emailsData.sendDueEmails(viewer),
+  }),
+  tool({
+    name: "automation_status",
+    description:
+      "The Automations switches LMS Dash shows (docs/client-emails.md, Switches): the main 'send client emails automatically', one per scheduled email (billing, due_soon, autopay_failed, report) and autopay charging. Each with on/off, who changed it and when, what holds it (CLIENT_EMAILS=off or AUTOPAY=off in .env, the main switch) and wouldGo: what it would send or charge right now if on. Also sendingNow (what goes this hour as things are) and which email templates are edited.",
+    input: noInput,
+    readOnly: true,
+    run: (viewer) => automationAdmin.automationStatus(viewer),
+  }),
+  tool({
+    name: "set_automation",
+    description:
+      "Turn an Automations switch on or off: client_emails (main), billing, due_soon, autopay_failed, report, autopay. Turning one on lets the hourly job send those emails to real clients (or, for autopay, charge saved cards), so only on Lucca's say-so. by: who flipped it (shown in Dash).",
+    input: z.object({
+      key: z.enum(automationsData.AUTOMATIONS.map((a) => a.key) as [automationsData.AutomationKey, ...automationsData.AutomationKey[]]),
+      on: z.boolean(),
+      by: z.string().trim().max(120).optional().describe("Who changed it, e.g. Lucca"),
+    }),
+    run: (viewer, { key, on, by }) => automationsData.setAutomation(viewer, key, on, by),
+  }),
+  tool({
+    name: "list_email_templates",
+    description: "Every client email's wording template (billing, due_soon, due_soon_autopay, autopay_failed, report, update): whether it's edited and by whom.",
+    input: noInput,
+    readOnly: true,
+    run: (viewer) => automationsData.listTemplates(viewer),
+  }),
+  tool({
+    name: "get_email_template",
+    description:
+      "One client email's words for the editor: its fields in the order they read (subject, preview line, title, each paragraph with when it shows, button labels, footer), the data items between them, the placeholders it can use, the current words and the defaults.",
+    input: z.object({ kind: templateKind }),
+    readOnly: true,
+    run: (viewer, { kind }) => automationsData.getTemplate(viewer, kind),
+  }),
+  tool({
+    name: "save_email_template",
+    description:
+      "Save edited words for a client email. fields: field key -> text (rich fields as HTML: paragraphs, h2/h3, bullet lists, bold, italic, underline, links, colour, size, alignment; cleaned to email-safe HTML). Placeholders are {name} from get_email_template; an unknown or broken placeholder, or an empty subject or button, stops the save with the reasons. The hourly job uses the saved words from its next run.",
+    input: z.object({ kind: templateKind, fields: z.record(z.string(), z.string().max(20_000)), by: z.string().trim().max(120).optional() }),
+    run: (viewer, { kind, fields, by }) => automationsData.saveTemplate(viewer, kind, fields, by),
+  }),
+  tool({
+    name: "reset_email_template",
+    description: "Back to the built-in wording for a client email (src/lib/email/copy.ts).",
+    input: z.object({ kind: templateKind }),
+    run: (viewer, { kind }) => automationsData.resetTemplate(viewer, kind),
+  }),
+  tool({
+    name: "preview_email_template",
+    description:
+      "Draw a client email with the real layout: with the given unsaved fields (or the saved words), and sample numbers or a real client's (clientId). Returns subject, html, text, who it would go to, or errors when the words have a problem. Sends nothing.",
+    input: z.object({ kind: templateKind, fields: z.record(z.string(), z.string().max(20_000)).optional(), clientId: clientId.optional() }),
+    readOnly: true,
+    run: (viewer, { kind, fields, clientId }) => automationAdmin.previewTemplate(viewer, kind, { fields, clientId }),
+  }),
+  tool({
+    name: "send_test_email",
+    description: "Send one copy of a client email to hello@londonmarketingsolutions.ca only (never a client), subject marked [Test], with the given unsaved fields or the saved words. Records nothing in email_sends.",
+    input: z.object({ kind: templateKind, fields: z.record(z.string(), z.string().max(20_000)).optional(), clientId: clientId.optional() }),
+    run: (viewer, { kind, fields, clientId }) => automationAdmin.sendTestEmail(viewer, kind, { fields, clientId }),
+  }),
+  tool({
+    name: "save_email_draft",
+    description: "Save a client email as a draft in hello@'s Gmail (addressed to hello@), with the given unsaved fields or the saved words. Sends nothing, records nothing.",
+    input: z.object({ kind: templateKind, fields: z.record(z.string(), z.string().max(20_000)).optional(), clientId: clientId.optional() }),
+    run: (viewer, { kind, fields, clientId }) => automationAdmin.saveTemplateDraft(viewer, kind, { fields, clientId }),
   }),
   tool({
     name: "set_client_update_emails",

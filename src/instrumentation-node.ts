@@ -28,7 +28,8 @@ if (process.env.NODE_ENV === "production" && process.env.STATS_REFRESH !== "off"
 }
 
 // Autopay charges each invoice the day before it is due (docs/autopay.md). Hourly, so a server that
-// was off on the 15th catches up; every charge is made once however often this runs. AUTOPAY=off skips it.
+// was off on the 15th catches up; every charge is made once however often this runs. AUTOPAY=off skips it;
+// below that, runAutopay charges only for agencies with the "autopay" switch on (LMS Dash, Automations).
 if (process.env.NODE_ENV === "production" && process.env.AUTOPAY !== "off") {
   const charge = () =>
     runAutopay()
@@ -40,7 +41,8 @@ if (process.env.NODE_ENV === "production" && process.env.AUTOPAY !== "off") {
 
 // Client emails (docs/client-emails.md): the month's invoice, the 3-days-before reminder and the
 // monthly report, from 8 am Toronto time. Every email is sent once however often this runs. Needs
-// SMTP_HOST; CLIENT_EMAILS=off skips it. "New in your portal" emails never go from here.
+// SMTP_HOST; CLIENT_EMAILS=off skips it. Below that, each email goes only while its Automations switch
+// and the main one are on (LMS Dash). "New in your portal" emails never go from here.
 if (process.env.NODE_ENV === "production" && process.env.CLIENT_EMAILS !== "off") {
   const mail = () =>
     runClientEmails()

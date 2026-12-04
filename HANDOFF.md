@@ -1,5 +1,37 @@
 # Handoff
 
+## 2026-12-04: Automations switches and editable email wording (not deployed)
+
+LMS Dash's new Automations tab switches each automatic client email and autopay charging on or off,
+and edits what every email says. Both live here, because the hourly job reads them; Dash goes
+through MCP. Details: docs/client-emails.md (Switches, Editing the wording) and docs/autopay.md.
+
+- **Migration 0017**: `automation_settings` (agency, key, on, who, when) and `email_templates`
+  (agency, kind, copy jsonb, who, when). No row means off, and no row means the default wording, so
+  deploying this changes nothing: every switch starts off.
+- **Gates**: `runClientEmails` drops every email whose own switch or the main `client_emails`
+  switch is off. `runAutopay` charges only for agencies with `autopay` on. `CLIENT_EMAILS=off` and
+  `AUTOPAY=off` in `.env` stay above the switches as hard stops.
+- **Wording**: field-based copy per kind in `src/lib/email/copy.ts`; the defaults reproduce the old
+  wording exactly (every existing email test passes unchanged). Rich text is sanitized to a small
+  allowlist by `src/lib/email/rich.ts` and drawn with inline styles in `layout.ts`. Unknown
+  placeholders refuse the save. Planning is now per client inside a try, so one client's bad data
+  or missing placeholder no longer stops everyone else's emails.
+- **MCP**: `automation_status`, `set_automation`, `list_email_templates`, `get_email_template`,
+  `save_email_template`, `reset_email_template`, `preview_email_template`, `send_test_email`
+  (hello@ only), `save_email_draft` (hello@'s Drafts). Tests and drafts never touch `email_sends`.
+  The IMAP draft code moved from `scripts/email-samples.ts` to `src/lib/email/drafts.ts`.
+- **Checks**: typecheck, lint, full suite against embedded Postgres 16, production build. End to
+  end against a local dev server with SMTP pointed at `scripts/mail-catcher.ts`: switches, the
+  confirm before turning one on, editing with chips and formatting, preview with the demo client,
+  save, bad placeholder refused, reset, and "Send me a test" (one email, To hello@ only,
+  `email_sends` still empty). No real email was sent.
+- **Deploy**: waits for Lucca's OK. Same steps as the entry below (back up, `git archive
+  origin/main`, `npm ci`, `npm run build`, `npm run db:migrate`, restart). After deploy, every switch
+  shows off; the `.env` lines stay as they are until Lucca decides.
+- **Open question for Lucca**: the monthly report page's intro and headings are not editable yet
+  (docs/client-emails.md, end of Editing the wording, says what it would take).
+
 ## 2026-12-04: Client emails and autopay deployed, emails held
 
 **Deployed b734de1** (this brings autopay, 0014, and client emails, 0016) and LMS Dash b30af7d (the

@@ -7,13 +7,14 @@ import { autopay, onlinePayments } from "@/db/schema";
 import { callTool } from "@/lib/mcp/protocol";
 import { upsertInvoice } from "@/lib/data/invoices";
 import { clientPayState, startCheckout } from "@/lib/data/online-pay";
-import { confirmAutopayReturn, getAutopay, runAutopay, startAutopaySetup, turnOffAutopay } from "@/lib/data/autopay";
+import { confirmAutopayReturn, getAutopay, planAutopay, runAutopay, startAutopaySetup, turnOffAutopay } from "@/lib/data/autopay";
 import type { Viewer } from "@/lib/data/viewer";
 import { autopayDay, autopayMonthly } from "@/lib/billing";
 import { signStripePayload, type CheckoutSession, type PaymentIntent, type SetupIntent } from "@/lib/stripe";
 import { autopayResponse } from "@/lib/pay";
 import { POST as webhook } from "@/app/api/pay/stripe/route";
-import { makeAgency, resetDb } from "./helpers";
+import { makeAgency, resetDb, switchOn } from "./helpers";
+import { setAutomation } from "@/lib/data/automations";
 
 /**
  * Autopay against a real database and a fake Stripe: save a card or bank account on a setup page,
@@ -179,6 +180,7 @@ function deliver(type: string, object: unknown) {
 
 async function setup() {
   const made = await makeAgency();
+  await switchOn(made.agency.id, "autopay");
   return { ...made, cid: made.clientA.client.id, client: made.clientA.viewer };
 }
 
@@ -334,6 +336,20 @@ describe("Charging", () => {
     expect(listed.data.payments).toHaveLength(1);
     expect(listed.data.payments[0]).toMatchObject({ kind: "invoice", invoiceNumbers: ["LMS-10"], method: "Card (autopay)", auto: true, status: "paid" });
     expect((await clientPayState(client)).covered).toEqual(["LMS-10"]);
+  });
+
+  it("charges nothing while the Automations switch is off, and plans what it would charge", async () => {
+    const { client, admin, cid, agency } = await setup();
+    await turnOn(client);
+    await invoice(admin, cid, "LMS-SW", day(1), 30_000);
+    await setAutomation(admin, "autopay", false, "Lucca");
+    expect(await planAutopay(admin)).toEqual([expect.objectContaining({ clientId: cid, invoice: "LMS-SW", amountCents: 30_000, method: "Visa ending 4242" })]);
+    expect((await runAutopay()).charged).toHaveLength(0);
+    expect(charges()).toHaveLength(0);
+    expect(await autoRows(cid)).toEqual([]);
+    await switchOn(agency.id, "autopay");
+    expect((await runAutopay()).charged.map((c) => c.invoice)).toEqual(["LMS-SW"]);
+    expect(await planAutopay(admin)).toEqual([]);
   });
 
   it("leaves alone an invoice that was already overdue when autopay went on", async () => {

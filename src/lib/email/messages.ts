@@ -1,27 +1,45 @@
 // What each client email says (docs/client-emails.md). Pure: data in, subject + html + text out,
-// so tests can check the wording without a database or a mail server.
+// so tests can check the wording without a database or a mail server. The words come from
+// copy.ts (the defaults) or the agency's edited copy from LMS Dash's Automations tab; the numbers,
+// tables and links always come from the data passed in.
 import { formatDate, formatMoney, formatMonthKey } from "@/lib/format";
-import { renderEmail, type Block, type EmailContent } from "./layout";
+import { renderEmail, type Block } from "./layout";
+import { withDefaults, type Copy, type TemplateKind } from "./copy";
+import { fillLine, fillRich, joinRich, parseRich, sanitizeLine, type RichBlock, type Vars } from "./rich";
 
 type Row = Extract<Block, { rows: unknown }>["rows"][number];
 
 export type Rendered = { subject: string; html: string; text: string };
 
-const ACCOUNT_FOOTER = "You're getting this because you have a London Marketing Solutions client portal account. Questions? Just reply to this email.";
-
-function done(subject: string, c: EmailContent): Rendered {
-  return { subject, ...renderEmail(c) };
+/** "Sam" for one person, "there" otherwise ("Hi {first_name},"). */
+export function firstName(names: string[]) {
+  const first = names.length === 1 ? names[0]!.trim().split(/\s+/)[0] : "";
+  return first && first.toLowerCase() !== "owner" ? first : "there";
 }
 
 /** "Hi Sam," for one person, "Hi there," otherwise. */
 export function greeting(names: string[]) {
-  const first = names.length === 1 ? names[0]!.trim().split(/\s+/)[0] : "";
-  return `Hi ${first && first.toLowerCase() !== "owner" ? first : "there"},`;
+  return `Hi ${firstName(names)},`;
 }
 
 function monthName(month: string) {
   return formatMonthKey(month).split(" ")[0]!;
 }
+
+/** The kind's words with these values filled in. Throws if a placeholder has no value. */
+function words(kind: TemplateKind, copy: Copy | null | undefined, vars: Vars) {
+  const c = withDefaults(kind, copy);
+  return {
+    line: (key: string) => fillLine(sanitizeLine(c[key] ?? ""), vars),
+    rich: (key: string): RichBlock[] => fillRich(parseRich(c[key] ?? ""), vars),
+  };
+}
+
+function done(subject: string, c: Parameters<typeof renderEmail>[0]): Rendered {
+  return { subject, ...renderEmail(c) };
+}
+
+const r = (rich: RichBlock[], small = false): Block => (small ? { rich, small } : { rich });
 
 /* ── Billing: the month's invoice is out ─────────────────────────────── */
 
@@ -43,6 +61,8 @@ export function billingEmail(input: {
   autopayLabel?: string | null;
   payInstructions?: string;
   billingUrl: string;
+  clientName?: string;
+  copy?: Copy | null;
 }): Rendered {
   const m = monthName(input.month);
   const auto = input.lines.filter((l) => l.autopayOn);
@@ -57,27 +77,39 @@ export function billingEmail(input: {
   }));
   rows.push({ label: "Total", value: formatMoney(input.owingCents), strong: true });
 
-  const blocks: Block[] = [{ p: greeting(input.names) }, { p: `Your ${m} invoice is ready in your client portal. Here's what's on your account.` }, { rows }];
+  const autoOn = auto.map((l) => l.autopayOn!).sort()[0];
+  const newest = [...input.lines].sort((a, b) => a.dueOn.localeCompare(b.dueOn)).pop();
+  const w = words("billing", input.copy, {
+    first_name: firstName(input.names),
+    client_name: input.clientName ?? "",
+    month: m,
+    month_year: formatMonthKey(input.month),
+    amount: formatMoney(input.owingCents),
+    due_date: formatDate(nextDue ?? toPay[0]?.dueOn ?? input.lines[0]?.dueOn ?? input.today),
+    autopay_date: autoOn ? formatDate(autoOn) : "",
+    card: input.autopayLabel || "your saved payment method",
+    invoice_number: newest?.number ?? "",
+    overdue_count: String(overdue.length),
+    autopay_invoices: auto.length === 1 ? "invoice " + auto[0]!.number : `${auto.length} of these`,
+  });
+
+  const blocks: Block[] = [r(w.rich("greeting")), r(w.rich("intro")), { rows }];
   if (!toPay.length) {
-    const on = auto.map((l) => l.autopayOn!).sort()[0]!;
-    blocks.push({ p: `You're on autopay, so there's nothing to do. We'll charge ${input.autopayLabel || "your saved payment method"} on ${formatDate(on)}, the day before it's due.` });
+    blocks.push(r(w.rich("all_autopay")));
   } else {
-    if (auto.length) blocks.push({ p: `Autopay will pay ${auto.length === 1 ? "invoice " + auto[0]!.number : auto.length + " of these"} for you. The rest needs paying yourself.` });
-    const when = overdue.length
-      ? `${overdue.length === 1 ? "One invoice is" : overdue.length + " invoices are"} past due, so please pay ${overdue.length === 1 ? "it" : "them"} as soon as you can.${nextDue ? ` The rest is due ${formatDate(nextDue)}.` : ""}`
-      : `Please pay by ${formatDate(nextDue!)}.`;
-    blocks.push({ p: `${when} The Pay button on your Billing page takes a card or a bank debit.` });
+    if (auto.length) blocks.push(r(w.rich("some_autopay")));
+    const when = overdue.length ? joinRich(w.rich(overdue.length === 1 ? "past_due_one" : "past_due_many"), nextDue ? w.rich("rest_due") : []) : w.rich("pay_by");
+    blocks.push(r(joinRich(when, w.rich("pay_how"))));
     if (input.payInstructions?.trim()) blocks.push({ small: input.payInstructions.trim() });
   }
-  blocks.push({ button: { label: toPay.length ? "Pay in the portal" : "View billing", href: input.billingUrl } });
+  blocks.push({ button: { label: w.line(toPay.length ? "button_pay" : "button_view"), href: input.billingUrl } });
 
-  const subject = toPay.length ? `Your ${m} invoice from London Marketing Solutions` : `Your ${m} invoice (paid by autopay)`;
-  return done(subject, {
-    preheader: toPay.length ? (overdue.length ? `${formatMoney(input.owingCents)} on your account, some of it past due.` : `${formatMoney(input.owingCents)} due ${formatDate(nextDue!)}.`) : `Autopay pays it on ${formatDate(auto.map((l) => l.autopayOn!).sort()[0]!)}.`,
-    kicker: `Billing · ${formatMonthKey(input.month)}`,
-    title: `Your ${m} invoice is ready`,
+  return done(w.line(toPay.length ? "subject" : "subject_autopay"), {
+    preheader: w.line(toPay.length ? (overdue.length ? "preheader_overdue" : "preheader") : "preheader_autopay"),
+    kicker: w.line("kicker"),
+    title: w.line("title"),
     blocks,
-    footer: ACCOUNT_FOOTER,
+    footer: w.line("footer"),
   });
 }
 
@@ -89,46 +121,53 @@ export function dueSoonEmail(input: {
   /** Autopay will pay it: the day and the saved method. */
   autopay?: { on: string; label: string } | null;
   billingUrl: string;
+  clientName?: string;
+  /** The words: the reminder's, or the autopay heads-up's when autopay is set. */
+  copy?: Copy | null;
 }): Rendered {
   const { invoice: i } = input;
-  const what = i.description ? `invoice ${i.number} (${i.description})` : `invoice ${i.number}`;
   const partPaid = i.leftCents < i.amountCents;
   const rows: Row[] = [
     { label: i.description || `Invoice ${i.number}`, sub: `${i.number} · due ${formatDate(i.dueOn)}`, value: formatMoney(i.amountCents) },
     ...(partPaid ? [{ label: "Paid so far", value: `-${formatMoney(i.amountCents - i.leftCents)}` }] : []),
     { label: input.autopay ? "Autopay will charge" : "Left to pay", value: formatMoney(i.leftCents), strong: true },
   ];
+  const vars: Vars = {
+    first_name: firstName(input.names),
+    client_name: input.clientName ?? "",
+    invoice_number: i.number,
+    invoice: i.description ? `invoice ${i.number} (${i.description})` : `invoice ${i.number}`,
+    invoice_description: i.description,
+    amount: formatMoney(i.leftCents),
+    invoice_total: formatMoney(i.amountCents),
+    paid_so_far: formatMoney(i.amountCents - i.leftCents),
+    due_date: formatDate(i.dueOn),
+  };
 
   if (input.autopay) {
-    return done(`Autopay will pay invoice ${i.number} on ${formatDate(input.autopay.on)}`, {
-      preheader: `${formatMoney(i.leftCents)} to ${input.autopay.label}. Nothing to do.`,
-      kicker: "Billing · autopay",
-      title: `Autopay pays invoice ${i.number} on ${formatDate(input.autopay.on)}`,
-      blocks: [
-        { p: greeting(input.names) },
-        { p: `A heads-up: we'll charge ${formatMoney(i.leftCents)} to ${input.autopay.label} on ${formatDate(input.autopay.on)} for ${what}. There's nothing to do on your end.` },
-        { rows },
-        { p: "Want it on a different card or bank account? Change it on your Billing page before then." },
-        { button: { label: "View billing", href: input.billingUrl } },
-      ],
-      footer: ACCOUNT_FOOTER,
+    const w = words("due_soon_autopay", input.copy, { ...vars, autopay_date: formatDate(input.autopay.on), card: input.autopay.label });
+    return done(w.line("subject"), {
+      preheader: w.line("preheader"),
+      kicker: w.line("kicker"),
+      title: w.line("title"),
+      blocks: [r(w.rich("greeting")), r(w.rich("intro")), { rows }, r(w.rich("change")), { button: { label: w.line("button_view"), href: input.billingUrl } }],
+      footer: w.line("footer"),
     });
   }
 
-  return done(`Reminder: invoice ${i.number} is due ${formatDate(i.dueOn)}`, {
-    preheader: `${formatMoney(i.leftCents)} left to pay.`,
-    kicker: "Billing · reminder",
-    title: `Invoice ${i.number} is due ${formatDate(i.dueOn)}`,
+  const w = words("due_soon", input.copy, vars);
+  return done(w.line("subject"), {
+    preheader: w.line("preheader"),
+    kicker: w.line("kicker"),
+    title: w.line("title"),
     blocks: [
-      { p: greeting(input.names) },
-      {
-        p: `A quick reminder that ${what} is due in 3 days, on ${formatDate(i.dueOn)}.${partPaid ? ` Thanks for the ${formatMoney(i.amountCents - i.leftCents)} paid so far.` : ""}`,
-      },
+      r(w.rich("greeting")),
+      r(joinRich(w.rich("intro"), partPaid ? w.rich("part_paid") : [])),
       { rows },
-      { button: { label: "Pay now", href: input.billingUrl } },
-      { small: "Already paid? Thank you, you can ignore this. An e-Transfer can take a day to show up on your account." },
+      { button: { label: w.line("button_pay"), href: input.billingUrl } },
+      r(w.rich("note"), true),
     ],
-    footer: ACCOUNT_FOOTER,
+    footer: w.line("footer"),
   });
 }
 
@@ -140,42 +179,58 @@ export function autopayFailedEmail(input: {
   label: string;
   problem: string;
   billingUrl: string;
+  clientName?: string;
+  copy?: Copy | null;
 }): Rendered {
   const { invoice: i } = input;
   const raw = input.problem.trim().replace(/\.$/, "");
   // Stripe's reasons are sentences ("Your card was declined"); after a colon they read lower case.
   const why = /^[A-Z][a-z]/.test(raw) ? raw[0]!.toLowerCase() + raw.slice(1) : raw;
-  return done(`Autopay couldn't pay invoice ${i.number}`, {
-    preheader: `Please pay ${formatMoney(i.leftCents)} from your Billing page.`,
-    kicker: "Billing · autopay",
-    title: `Autopay couldn't pay invoice ${i.number}`,
+  const w = words("autopay_failed", input.copy, {
+    first_name: firstName(input.names),
+    client_name: input.clientName ?? "",
+    invoice_number: i.number,
+    invoice_description: i.description,
+    amount: formatMoney(i.leftCents),
+    card: input.label,
+    reason: why,
+    due_date: formatDate(i.dueOn),
+  });
+  return done(w.line("subject"), {
+    preheader: w.line("preheader"),
+    kicker: w.line("kicker"),
+    title: w.line("title"),
     blocks: [
-      { p: greeting(input.names) },
-      { p: `We tried to charge ${formatMoney(i.leftCents)} to ${input.label} for invoice ${i.number}, but it didn't go through${why ? `: ${why}` : ""}.` },
+      r(w.rich("greeting")),
+      r(w.rich(why ? "intro" : "intro_no_reason")),
       { rows: [{ label: i.description || `Invoice ${i.number}`, sub: `${i.number} · due ${formatDate(i.dueOn)}`, value: formatMoney(i.leftCents), strong: true }] },
-      { p: "Please pay it from your Billing page. Autopay doesn't try the same invoice again, so it's worth checking the card or bank account on file before next month." },
-      { button: { label: "Pay now", href: input.billingUrl } },
+      r(w.rich("next")),
+      { button: { label: w.line("button_pay"), href: input.billingUrl } },
     ],
-    footer: ACCOUNT_FOOTER,
+    footer: w.line("footer"),
   });
 }
 
 /* ── Monthly report ready ────────────────────────────────────────────── */
 
-export function reportEmail(input: { names: string[]; month: string; highlights: string[]; reportUrl: string }): Rendered {
+export function reportEmail(input: { names: string[]; month: string; highlights: string[]; reportUrl: string; clientName?: string; copy?: Copy | null }): Rendered {
   const m = monthName(input.month);
-  const blocks: Block[] = [{ p: greeting(input.names) }, { p: `Your ${m} report is ready. Here's the short version.` }];
+  const w = words("report", input.copy, {
+    first_name: firstName(input.names),
+    client_name: input.clientName ?? "",
+    month: m,
+    month_year: formatMonthKey(input.month),
+    first_highlight: input.highlights[0] ?? "",
+  });
+  const blocks: Block[] = [r(w.rich("greeting")), r(w.rich("intro"))];
   if (input.highlights.length) blocks.push({ list: input.highlights });
-  blocks.push(
-    { button: { label: "Read the full report", href: input.reportUrl } },
-    { small: "The full report has your website numbers, where visitors came from, your Google rankings and what we worked on. You can save it as a PDF from there." },
-  );
-  return done(`Your ${m} report is ready`, {
-    preheader: input.highlights[0] ?? `How your website did in ${m}.`,
-    kicker: `Monthly report · ${formatMonthKey(input.month)}`,
-    title: `Your ${m} report`,
+  blocks.push({ button: { label: w.line("button_report"), href: input.reportUrl } }, r(w.rich("note"), true));
+  return done(w.line("subject"), {
+    preheader: w.line(input.highlights.length ? "preheader" : "preheader_empty"),
+    kicker: w.line("kicker"),
+    title: w.line("title"),
     blocks,
-    footer: ACCOUNT_FOOTER,
+    footer: w.line("footer"),
   });
 }
 
@@ -190,21 +245,23 @@ export function updateEmail(input: {
   sections: UpdateSection[];
   changelogUrl: string;
   portalUrl: string;
+  copy?: Copy | null;
 }): Rendered {
+  const w = words("update", input.copy, { first_name: firstName(input.names), title: input.title, first_summary: input.summary[0] ?? "" });
   const blocks: Block[] = [
-    { p: greeting(input.names) },
-    { p: "We've made some changes to your client portal. The short version:" },
+    r(w.rich("greeting")),
+    r(w.rich("intro")),
     { list: input.summary },
-    { button: { label: "Open your portal", href: input.portalUrl } },
+    { button: { label: w.line("button_portal"), href: input.portalUrl } },
     { rule: true },
   ];
   for (const s of input.sections) blocks.push({ h: s.heading }, { list: s.items });
-  blocks.push({ p: "Every update we've made, with dates, is on our updates page." }, { button: { label: "See all updates", href: input.changelogUrl } });
-  return done(input.title, {
-    preheader: input.summary[0] ?? "",
-    kicker: "New in your portal",
-    title: input.title,
+  blocks.push(r(w.rich("outro")), { button: { label: w.line("button_changelog"), href: input.changelogUrl } });
+  return done(w.line("subject"), {
+    preheader: w.line("preheader"),
+    kicker: w.line("kicker"),
+    title: w.line("title"),
     blocks,
-    footer: "You're getting this because you have a London Marketing Solutions client portal account. Rather not get update emails? Reply and we'll take you off the list.",
+    footer: w.line("footer"),
   });
 }

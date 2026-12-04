@@ -614,3 +614,32 @@ export type FileApproval = (typeof fileApproval.enumValues)[number];
 export type InvoiceStatus = (typeof invoiceStatus.enumValues)[number];
 export type ActionStatus = (typeof actionStatus.enumValues)[number];
 export type ActionItem = typeof actionItems.$inferSelect;
+
+// The Automations switches LMS Dash shows (docs/client-emails.md, "Switches"): one row per agency
+// and switch. No row = off, so nothing changed when this shipped. CLIENT_EMAILS=off and AUTOPAY=off
+// in .env still stop the hourly job above these.
+export const automationSettings = pgTable(
+  "automation_settings",
+  {
+    agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    on: boolean("on").notNull().default(false),
+    changedBy: text("changed_by").notNull().default(""),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.agencyId, t.key] })],
+);
+
+// Edited wording of a client email (src/lib/email/copy.ts). No row = the built-in wording.
+export const emailTemplates = pgTable(
+  "email_templates",
+  {
+    agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    // Field key -> cleaned text (rich fields as canonical HTML from src/lib/email/rich.ts).
+    copy: jsonb("copy").$type<Record<string, string>>().notNull().default({}),
+    updatedBy: text("updated_by").notNull().default(""),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.agencyId, t.kind] })],
+);

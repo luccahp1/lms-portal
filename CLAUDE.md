@@ -64,5 +64,8 @@ Tests need a real Postgres: see the Gotchas in HANDOFF.md for the embedded-postg
 - Client emails (docs/client-emails.md) go from hello@ via Gmail SMTP, logged in `email_sends` (one row per client, kind,
   key, written before sending). Never send a real one without Lucca's OK; test against `scripts/mail-catcher.ts`.
   `announce_portal_update` previews unless `send: true`, and nothing scheduled ever announces.
+  Each scheduled email and autopay has an on/off switch (`automation_settings`, no row = off) and editable wording
+  (`email_templates`, defaults in `src/lib/email/copy.ts`), both set from LMS Dash's Automations tab through MCP. The
+  `.env` kill switches (`CLIENT_EMAILS=off`, `AUTOPAY=off`) sit above them. A new email kind needs a `KINDS` entry.
 - Monthly reports publish themselves on the 1st from the hourly job (`publishDueReports`, src/lib/data/monthly-reports.ts).
   A published month is frozen: change it with MCP `publish_monthly_report` and `replace: true`, never by editing rows.

@@ -1,9 +1,12 @@
 // The LMS email look (lms-brand, "print / white paper"): a dark band with the jay and the name, a
 // green rule under it, dark ink on white, square corners, one dark button with a green edge.
 // Tables and inline styles only, since mail apps ignore most CSS. Every email also has a plain text
-// part built from the same blocks.
+// part built from the same blocks. Wording edited in LMS Dash arrives as `rich` blocks (rich.ts),
+// drawn here with the same inline styles as the built-in ones.
+import { escHtml, richText, type Inline, type RichBlock } from "./rich";
 
 export type Block =
+  | { rich: RichBlock[]; small?: boolean }
   | { p: string }
   | { small: string }
   | { h: string }
@@ -34,24 +37,53 @@ const HEAD = "'Bricolage Grotesque', Inter, 'Segoe UI', Helvetica, Arial, sans-s
 const MONO = "'Departure Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace";
 const SITE = "https://londonmarketingsolutions.ca";
 
-export function esc(s: string) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = escHtml;
+
+const P_STYLE = `margin:0 0 16px;font:400 15px/1.6 ${SANS};color:${INK}`;
+const SMALL_STYLE = `margin:0 0 16px;font:400 13px/1.55 ${SANS};color:${INK2}`;
+const H3_STYLE = `margin:24px 0 10px;font:600 11px/1.4 ${MONO};letter-spacing:.14em;text-transform:uppercase;color:${FOREST_DEEP}`;
+const H2_STYLE = `margin:22px 0 10px;font:800 20px/1.25 ${HEAD};letter-spacing:-.01em;color:${INK}`;
+
+function listHtml(items: string[], size = "15px/1.6") {
+  const rows = items
+    .map((t) => `<tr><td valign="top" style="width:18px;padding:0 0 8px;font:700 14px/1.6 ${MONO};color:${FOREST}">+</td><td style="padding:0 0 8px;font:400 ${size} ${SANS};color:${INK}">${t}</td></tr>`)
+    .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;width:100%">${rows}</table>`;
+}
+
+function inlineHtml(k: Inline[]): string {
+  return k
+    .map((n) => {
+      if ("text" in n) return esc(n.text);
+      if ("br" in n) return "<br>";
+      if (n.tag === "a") return `<a href="${esc(n.href)}" style="color:${FOREST_DEEP};text-decoration:underline">${inlineHtml(n.kids)}</a>`;
+      if (n.tag === "strong") return `<strong style="font-weight:700">${inlineHtml(n.kids)}</strong>`;
+      if (n.tag === "span") {
+        const st = [n.color ? `color:${n.color}` : "", n.size ? `font-size:${n.size}px;line-height:1.35` : ""].filter(Boolean).join(";");
+        return `<span style="${st}">${inlineHtml(n.kids)}</span>`;
+      }
+      return `<${n.tag}>${inlineHtml(n.kids)}</${n.tag}>`;
+    })
+    .join("");
+}
+
+function richHtml(blocks: RichBlock[], small = false): string {
+  return blocks
+    .map((b) => {
+      if (b.t === "ul") return listHtml(b.items.map(inlineHtml), small ? "13px/1.55" : "15px/1.6");
+      const base = b.t === "h2" ? H2_STYLE : b.t === "h3" ? H3_STYLE : small ? SMALL_STYLE : P_STYLE;
+      return `<p style="${base}${b.align ? `;text-align:${b.align}` : ""}">${inlineHtml(b.kids)}</p>`;
+    })
+    .join("\n");
 }
 
 function blockHtml(b: Block): string {
-  if ("p" in b) return `<p style="margin:0 0 16px;font:400 15px/1.6 ${SANS};color:${INK}">${esc(b.p)}</p>`;
-  if ("small" in b) return `<p style="margin:0 0 16px;font:400 13px/1.55 ${SANS};color:${INK2}">${esc(b.small)}</p>`;
-  if ("h" in b) return `<p style="margin:24px 0 10px;font:600 11px/1.4 ${MONO};letter-spacing:.14em;text-transform:uppercase;color:${FOREST_DEEP}">${esc(b.h)}</p>`;
+  if ("rich" in b) return richHtml(b.rich, b.small);
+  if ("p" in b) return `<p style="${P_STYLE}">${esc(b.p)}</p>`;
+  if ("small" in b) return `<p style="${SMALL_STYLE}">${esc(b.small)}</p>`;
+  if ("h" in b) return `<p style="${H3_STYLE}">${esc(b.h)}</p>`;
   if ("rule" in b) return `<div style="height:1px;background:${LINE};margin:8px 0 20px;line-height:1px;font-size:1px">&nbsp;</div>`;
-  if ("list" in b) {
-    const items = b.list
-      .map(
-        (t) =>
-          `<tr><td valign="top" style="width:18px;padding:0 0 8px;font:700 14px/1.6 ${MONO};color:${FOREST}">+</td><td style="padding:0 0 8px;font:400 15px/1.6 ${SANS};color:${INK}">${esc(t)}</td></tr>`,
-      )
-      .join("");
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;width:100%">${items}</table>`;
-  }
+  if ("list" in b) return listHtml(b.list.map(esc));
   if ("rows" in b) {
     const rows = b.rows
       .map((r) => {
@@ -68,6 +100,7 @@ function blockHtml(b: Block): string {
 }
 
 function blockText(b: Block): string {
+  if ("rich" in b) return richText(b.rich);
   if ("p" in b) return b.p;
   if ("small" in b) return b.small;
   if ("h" in b) return b.h.toUpperCase();
@@ -80,7 +113,8 @@ function blockText(b: Block): string {
 const SIGN_OFF = ["Lucca and Evan", "London Marketing Solutions", "226 378 5926 · hello@londonmarketingsolutions.ca"];
 
 export function renderEmail(c: EmailContent): { html: string; text: string } {
-  const body = c.blocks.map(blockHtml).join("\n");
+  const blocks = c.blocks.filter((b) => !("rich" in b) || b.rich.length);
+  const body = blocks.map(blockHtml).join("\n");
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -113,6 +147,6 @@ ${body}
 </table>
 </body>
 </html>`;
-  const text = [c.title, "", ...c.blocks.map(blockText).flatMap((t) => [t, ""]), ...SIGN_OFF, "", c.footer, "London Marketing Solutions Ltd., London, Ontario"].join("\n");
+  const text = [c.title, "", ...blocks.map(blockText).flatMap((t) => [t, ""]), ...SIGN_OFF, "", c.footer, "London Marketing Solutions Ltd., London, Ontario"].join("\n");
   return { html, text };
 }
