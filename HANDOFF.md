@@ -1,6 +1,14 @@
 # Handoff
 
-## 2026-12-04: Automations switches and editable email wording (not deployed)
+## 2026-12-04: Automations switches and editable email wording (deployed 2026-12-08, b8af805)
+
+**Deployed 2026-12-08** after LMS Dash's Automations tab went live without it and returned 502
+(the portal had no `automation_status`). Migration 0017 applied; `automation_settings` and
+`email_templates` are empty, so every switch is off and every email uses the default wording.
+`CLIENT_EMAILS=off` is still in `.env`. There is no `AUTOPAY=off` line in `.env`: charging is held
+only by the Autopay switch, which is off. Backups:
+`/srv/backups/lms-portal/*.20261208-233913.pre-automations` (src tgz, current, env, db dump); the
+old tree is in `src.old`. Rollback: restore `current` and the dump, restart `lms-portal`.
 
 LMS Dash's new Automations tab switches each automatic client email and autopay charging on or off,
 and edits what every email says. Both live here, because the hourly job reads them; Dash goes
