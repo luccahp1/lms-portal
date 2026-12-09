@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { changeNotes, clients, files, intakes, requests, type NoteAnchor } from "@/db/schema";
 import { notifyDash } from "@/lib/webhook";
+import { notifyClient } from "./notifications";
 import { defaultTitle, describeNotes, NOTE_KINDS, type NoteKind, type NoteSource } from "@/lib/review/describe";
 import { assertAdmin, ForbiddenError, NotFoundError, resolveClientId, type Viewer } from "./viewer";
 
@@ -236,7 +237,7 @@ export async function submitDraft(viewer: Viewer, source: NoteSource, input: { t
       .where(inArray(changeNotes.id, notes.map((n) => n.id)));
     return { id: request!.id, title };
   });
-  notifyDash("request.created", { id: result.id, clientId, title: result.title, status: "received" });
+  notifyDash("request.created", { id: result.id, clientId, title: result.title, status: "received" }, viewer);
   return result.id;
 }
 
@@ -256,7 +257,16 @@ export async function setNoteDone(viewer: Viewer, noteId: string, done: boolean)
       .where(eq(changeNotes.id, row.note.id));
     await tx.update(requests).set({ updatedAt: new Date() }).where(eq(requests.id, row.request.id));
   });
-  notifyDash("request.updated", row.request);
+  notifyDash("request.updated", row.request, viewer);
+  if (done && !row.note.doneAt) {
+    await notifyClient(row.request.clientId, {
+      kind: "website",
+      title: `We made a change you asked for on "${row.request.title}"`,
+      body: row.note.body || row.note.textAfter || "",
+      href: `/portal/requests/${row.request.id}`,
+      key: `note-done:${row.note.id}`,
+    });
+  }
   return { requestId: row.request.id };
 }
 

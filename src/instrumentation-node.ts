@@ -3,6 +3,7 @@ import { publishDueReports } from "@/lib/data/monthly-reports";
 import { closeAllStreams } from "@/lib/live/hub";
 import { runAutopay } from "@/lib/data/autopay";
 import { runClientEmails } from "@/lib/data/emails";
+import { runNotificationReminders } from "@/lib/data/notifications";
 
 // Next's own SIGTERM handler waits for open connections before exiting; end the live
 // streams so a restart takes a moment instead of systemd's 90 s stop timeout.
@@ -50,4 +51,16 @@ if (process.env.NODE_ENV === "production" && process.env.CLIENT_EMAILS !== "off"
       .catch((err) => console.error("client emails failed", err));
   setTimeout(mail, 120_000);
   setInterval(mail, HOUR_MS);
+}
+
+// Bell reminders (docs/notifications.md): an invoice due within three days or past due, a to-do due
+// tomorrow. In the portal only, never emailed, so the email switches don't hold them. Each happens once.
+// NOTIFICATION_REMINDERS=off skips it.
+if (process.env.NODE_ENV === "production" && process.env.NOTIFICATION_REMINDERS !== "off") {
+  const remind = () =>
+    runNotificationReminders()
+      .then((n) => n && console.log(`notification reminders: ${n} added`))
+      .catch((err) => console.error("notification reminders failed", err));
+  setTimeout(remind, 90_000);
+  setInterval(remind, HOUR_MS);
 }

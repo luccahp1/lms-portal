@@ -1,6 +1,7 @@
 import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { invoices, type InvoiceStatus } from "@/db/schema";
+import { noticeInvoiceChange } from "./notifications";
 import { assertAdmin, NotFoundError, resolveClientId, type Viewer } from "./viewer";
 
 /** Clients never see drafts. */
@@ -21,6 +22,7 @@ export async function createInvoice(
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
   await db.insert(invoices).values({ agencyId: viewer.agencyId, clientId: id, ...input });
+  await noticeInvoiceChange(id, null, input);
 }
 
 /** Create or update an invoice by its number (how LMS Dash keeps the portal in step). */
@@ -32,18 +34,20 @@ export async function upsertInvoice(
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
   const [existing] = await db
-    .select({ id: invoices.id, clientId: invoices.clientId })
+    .select()
     .from(invoices)
     .where(and(eq(invoices.agencyId, viewer.agencyId), eq(invoices.number, input.number)));
   if (existing && existing.clientId !== id) throw new Error(`Invoice ${input.number} belongs to another client`);
   if (existing) {
     await db.update(invoices).set(input).where(eq(invoices.id, existing.id));
+    await noticeInvoiceChange(id, existing, { ...existing, ...input });
     return { id: existing.id, created: false };
   }
   const [row] = await db
     .insert(invoices)
     .values({ agencyId: viewer.agencyId, clientId: id, ...input })
     .returning({ id: invoices.id });
+  await noticeInvoiceChange(id, null, input);
   return { id: row!.id, created: true };
 }
 
@@ -98,10 +102,11 @@ export function balance(rows: BalanceRow[], today: string, creditCents = 0) {
 
 export async function setInvoiceStatus(viewer: Viewer, invoiceId: string, status: InvoiceStatus) {
   assertAdmin(viewer);
-  const updated = await db
-    .update(invoices)
-    .set({ status })
-    .where(and(eq(invoices.id, invoiceId), eq(invoices.agencyId, viewer.agencyId)))
-    .returning({ id: invoices.id });
-  if (updated.length === 0) throw new NotFoundError();
+  const [before] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.agencyId, viewer.agencyId)));
+  if (!before) throw new NotFoundError();
+  await db.update(invoices).set({ status }).where(eq(invoices.id, before.id));
+  await noticeInvoiceChange(before.clientId, before, { ...before, status });
 }

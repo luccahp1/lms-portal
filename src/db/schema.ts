@@ -103,6 +103,8 @@ export const users = pgTable(
     signupBusiness: text("signup_business"),
     // Null only for a bootstrap admin who hasn't used their setup link yet.
     passwordHash: text("password_hash"),
+    // When this person last opened the notifications bell. Newer notifications make it glow.
+    notificationsSeenAt: timestamp("notifications_seen_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email)],
@@ -643,3 +645,29 @@ export const emailTemplates = pgTable(
   },
   (t) => [primaryKey({ columns: [t.agencyId, t.kind] })],
 );
+
+// The bell in the client portal's top bar (src/lib/data/notifications.ts): one row per thing a client
+// should hear about (a new invoice, a payment, a reply, a reminder that a bill is due). Each client
+// has their own list; their people share it but each has their own users.notifications_seen_at.
+// key makes a notification happen once (a reminder per invoice and due date, a payment per ref).
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    // A path inside the portal, e.g. /portal/billing#pay-LMS-0006 or /portal/requests/<id>.
+    href: text("href").notNull().default(""),
+    key: text("key"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("notifications_client_idx").on(t.clientId, t.createdAt),
+    uniqueIndex("notifications_client_key_idx").on(t.clientId, t.key),
+  ],
+);
+
+export type Notification = typeof notifications.$inferSelect;

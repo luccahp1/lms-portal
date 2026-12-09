@@ -29,11 +29,17 @@ export function sign(body: string, secret: string) {
   return "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
 }
 
+/**
+ * `by` says who did it, so Dash's notifications bell can tell a client's request or reply (news for
+ * the team) from our own (already in Dash's activity).
+ */
 export function notifyDash(
   event: RequestEvent,
   request: { id: string; clientId: string; title: string; status: string },
+  by?: { role: string; name: string },
 ): void {
-  send(event, request.clientId, { requestId: request.id, title: request.title, status: request.status });
+  const who: Record<string, string> = by ? { actor: by.role === "client" ? "client" : "agency", by: by.name } : {};
+  send(event, request.clientId, { requestId: request.id, title: request.title, status: request.status, ...who });
 }
 
 /** Anything else a client did: Dash refreshes that client's portal tab. clientId is null for a sign-up. */

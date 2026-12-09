@@ -38,6 +38,7 @@ import {
 } from "@/lib/stripe";
 import { notifyDashActivity } from "@/lib/webhook";
 import { agenciesWith } from "./automations";
+import { notifyClient } from "./notifications";
 import { leftOn } from "./invoices";
 import { closeOpenPages, hold, inFlight, onlinePayReady, settle, tell, type CheckoutOutcome, type OnlinePayment } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
@@ -62,8 +63,16 @@ function method(type: string): string {
   return type === "acss_debit" ? "Bank debit (autopay)" : "Card (autopay)";
 }
 
-function changed(clientId: string, status: string) {
+const AUTOPAY_NOTICE: Record<string, string> = {
+  active: "Autopay is on. We'll pay each invoice the day before it's due",
+  verifying: "We're confirming your bank account for autopay",
+  off: "Autopay is off",
+};
+
+async function changed(clientId: string, status: string) {
   notifyDashActivity("autopay.updated", clientId, { status });
+  const title = AUTOPAY_NOTICE[status];
+  if (title) await notifyClient(clientId, { kind: "autopay", title, href: "/portal/billing#autopay" });
 }
 
 /* ── Turning it on and off ───────────────────────────────────────────── */
@@ -123,7 +132,7 @@ export async function turnOffAutopay(viewer: Viewer, clientId?: string): Promise
     .set({ status: "off", paymentMethodId: "", methodType: "", label: "", sessionId: null, setupIntentId: null, activeSince: null, problem: "", updatedAt: new Date() })
     .where(eq(autopay.clientId, cid));
   if (row.paymentMethodId) await detachPaymentMethod(row.paymentMethodId);
-  changed(cid, "off");
+  await changed(cid, "off");
   return { ok: true };
 }
 
@@ -149,7 +158,7 @@ async function activate(row: Autopay, si: SetupIntent): Promise<"active" | "igno
     })
     .where(eq(autopay.clientId, row.clientId));
   if (row.paymentMethodId && row.paymentMethodId !== pm.id) await detachPaymentMethod(row.paymentMethodId);
-  changed(row.clientId, "active");
+  await changed(row.clientId, "active");
   return "active";
 }
 
@@ -201,7 +210,7 @@ export async function applySetupIntent(si: SetupIntent, known?: Autopay): Promis
       .update(autopay)
       .set({ status: row.status === "active" ? "active" : "verifying", setupIntentId: si.id, sessionId: null, updatedAt: new Date() })
       .where(eq(autopay.clientId, row.clientId));
-    if (row.status !== "active") changed(row.clientId, "verifying");
+    if (row.status !== "active") await changed(row.clientId, "verifying");
     return "verifying";
   }
   const problem = si.last_setup_error?.message || "Stripe could not set up that payment method.";
@@ -252,7 +261,7 @@ export async function applyIntent(pi: PaymentIntent, source: string): Promise<Ch
       .set({ status: "failed", ref: pi.id, method: how, problem, updatedAt: now })
       .where(and(eq(onlinePayments.id, row.id), notInArray(onlinePayments.status, ["paid", "held", "failed"])))
       .returning({ id: onlinePayments.id });
-    if (done.length) tell(row, "failed");
+    if (done.length) await tell(row, "failed");
     return "failed";
   }
 
@@ -262,7 +271,7 @@ export async function applyIntent(pi: PaymentIntent, source: string): Promise<Ch
       .set({ status: "processing", ref: pi.id, method: how, updatedAt: now })
       .where(and(eq(onlinePayments.id, row.id), eq(onlinePayments.status, "open")))
       .returning({ id: onlinePayments.id });
-    if (done.length) tell(row, "processing");
+    if (done.length) await tell(row, "processing");
     return "processing";
   }
 
@@ -322,7 +331,7 @@ export async function runAutopay(at: Date = new Date(), only?: { agencyId: strin
         .update(onlinePayments)
         .set({ status: "failed", problem: "Stripe never answered this charge. Check Stripe for it before charging again.", updatedAt: new Date() })
         .where(and(eq(onlinePayments.id, row.id), eq(onlinePayments.status, "open")));
-      tell(row, "failed");
+      await tell(row, "failed");
       continue;
     }
     const [ap] = await db.select().from(autopay).where(eq(autopay.clientId, row.clientId));

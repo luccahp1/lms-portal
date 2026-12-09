@@ -1,5 +1,31 @@
 # Handoff
 
+## 2026-12-08: Notifications bell for clients
+
+Every client has a bell top right in the portal (docs/notifications.md). It glows with a count when
+something new came in and stops once opened; each item opens the page it is about (Billing's Pay row
+for an invoice, Messages, the request, Files, To-dos, the month's report).
+
+- **Migration 0018**: `notifications` (per client, `key` unique per client so reminders and payments
+  happen once, on the live-notify trigger) and `users.notifications_seen_at` (each person's mark).
+- Made by `notifyClient` from the data functions: invoices sent, changed or paid; payments from Dash
+  and Stripe (same key, so one notice); monthly price and plan changes; autopay on, off, failed;
+  our messages, replies and request moves; website change notes done; files and approvals; new
+  to-dos; monthly reports and notes; work log; portal announcements.
+- **Hourly reminders** (`runNotificationReminders`): due within 3 days, past due, autopay will pay,
+  to-do due tomorrow. In-app only, not held by the email switches. `NOTIFICATION_REMINDERS=off` stops it.
+- `tell` (online-pay.ts) and autopay's `changed` are now async and awaited at every call site.
+- Webhook to Dash carries `actor` and `by` on request events (and `by` on messages, files, to-dos),
+  so Dash's team bell logs only what the client did.
+- MCP: `list_client_notifications`, `notify_client` (client-visible: confirm wording with Lucca).
+- Kit (synced from Dash): `.k-bell`, `.k-ntf`, the anchor flash. KitCard takes an `id`.
+- Checks: typecheck, lint (the one old warning), 215 tests against embedded Postgres 16 (8 new in
+  tests/notifications.test.ts), production build. End to end on a local dev server: events made
+  through the real data functions lit the bell live, opening it stopped the glow and saved the seen
+  mark, a new message lit it again with only that one marked new, invoice reminder opened Billing
+  with the LMS-0042 row flashed, message and request items opened their pages, phone layout checked,
+  a client message reached Dash's bell through the webhook. No console errors.
+
 ## 2026-12-04: Automations switches and editable email wording (deployed 2026-12-08, b8af805)
 
 **Deployed 2026-12-08** after LMS Dash's Automations tab went live without it and returned 502

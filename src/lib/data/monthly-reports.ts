@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { clients, keywords, monthlyReports, siteStats } from "@/db/schema";
 import { buildSnapshot, dueReportMonth, type ReportSnapshot } from "@/lib/monthly-report";
 import { refreshClientStats } from "@/lib/stats/refresh";
-import { today } from "@/lib/format";
+import { formatMonth, today } from "@/lib/format";
+import { notifyClient } from "./notifications";
 import { listAiAnswers, listRankings } from "./rankings";
 import { listWorkLog } from "./updates";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
@@ -67,6 +68,15 @@ async function publishOne(
     .insert(monthlyReports)
     .values({ agencyId: client.agencyId, clientId: client.id, month: `${month}-01`, data })
     .onConflictDoUpdate({ target: [monthlyReports.clientId, monthlyReports.month], set: { data, publishedAt: new Date() } });
+  if (!existing) {
+    await notifyClient(client.id, {
+      kind: "report",
+      title: `Your ${formatMonth(`${month}-01`)} report is ready`,
+      body: "Visits, leads, where you rank, and what we did this month.",
+      href: `/portal/reports?month=${month}`,
+      key: `report:${month}`,
+    });
+  }
   return { ...base, outcome: existing ? "replaced" : "published" };
 }
 

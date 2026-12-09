@@ -25,10 +25,11 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, invoices, onlinePayments } from "@/db/schema";
-import { TIME_ZONE } from "@/lib/format";
+import { formatMoney, TIME_ZONE } from "@/lib/format";
 import { createCheckout, expireCheckout, getCheckout, stripeConfig, stripeConfigured, stripeTestMode, type CheckoutSession } from "@/lib/stripe";
 import { notifyDashActivity } from "@/lib/webhook";
 import { leftOn } from "./invoices";
+import { notifyClient, payHref } from "./notifications";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
 
 export type OnlinePayment = typeof onlinePayments.$inferSelect;
@@ -65,8 +66,31 @@ export function inFlight(p: Pick<OnlinePayment, "status" | "recordedAt">): boole
   return p.status === "processing" || p.status === "held" || (p.status === "paid" && !p.recordedAt);
 }
 
-export function tell(p: Pick<OnlinePayment, "id" | "clientId">, status: string) {
+export async function tell(p: Pick<OnlinePayment, "id" | "clientId">, status: string) {
   notifyDashActivity("payment.updated", p.clientId, { paymentId: p.id, status });
+  await noticePayment(p.id).catch((err) => console.warn("payment notice failed:", err instanceof Error ? err.message : err));
+}
+
+/** The client's bell after an online payment changed: paid, on its way, or didn't go through. */
+async function noticePayment(paymentId: string) {
+  const [p] = await db.select().from(onlinePayments).where(eq(onlinePayments.id, paymentId));
+  if (!p) return;
+  const amount = formatMoney(p.amountCents);
+  const what = p.kind === "invoice" ? `invoice ${p.invoiceNumbers[0]}` : "your balance";
+  if (p.status === "paid" && p.ref) {
+    // Same key as syncPayments uses when Dash sends this payment back, so it is announced once.
+    await notifyClient(p.clientId, { kind: "payment", title: `Payment received: ${amount}. Thank you!`, body: `For ${what}.`, href: "/portal/billing#payments", key: `payment:${p.ref}` });
+  } else if (p.status === "processing") {
+    await notifyClient(p.clientId, { kind: "payment", title: `Your bank debit of ${amount} is on its way`, body: `For ${what}. Bank debits take a few business days to clear.`, href: "/portal/billing#payments", key: `online:${p.id}:processing` });
+  } else if (p.status === "failed") {
+    await notifyClient(p.clientId, {
+      kind: p.autoInvoice ? "autopay" : "payment",
+      title: p.autoInvoice ? `Autopay couldn't pay invoice ${p.autoInvoice}` : `Your payment of ${amount} didn't go through`,
+      body: `${p.problem ? p.problem + " " : ""}You can pay it again in Billing.`,
+      href: p.kind === "invoice" && p.invoiceNumbers[0] ? payHref(p.invoiceNumbers[0]) : "/portal/billing",
+      key: `online:${p.id}:failed`,
+    });
+  }
 }
 
 /* ── Starting a payment ──────────────────────────────────────────────── */
@@ -190,7 +214,7 @@ export async function hold(row: OnlinePayment, ref: string, problem: string): Pr
     .returning({ id: onlinePayments.id });
   if (changed.length) {
     console.warn(`Online payment ${row.id} held: ${problem}`);
-    tell(row, "held");
+    await tell(row, "held");
   }
   return "held";
 }
@@ -224,7 +248,7 @@ export async function applyCheckout(session: CheckoutSession, source: CheckoutSo
       .set({ status: "failed", updatedAt: now })
       .where(and(eq(onlinePayments.id, row.id), inArray(onlinePayments.status, ["open", "processing"])))
       .returning({ id: onlinePayments.id });
-    if (changed.length) tell(row, "failed");
+    if (changed.length) await tell(row, "failed");
     return "failed";
   }
 
@@ -249,7 +273,7 @@ export async function applyCheckout(session: CheckoutSession, source: CheckoutSo
       .set({ status: "processing", ref: paymentRef, method: "Bank debit", updatedAt: now })
       .where(and(eq(onlinePayments.id, row.id), inArray(onlinePayments.status, from)))
       .returning({ id: onlinePayments.id });
-    if (changed.length) tell(row, "processing");
+    if (changed.length) await tell(row, "processing");
     return "processing";
   }
 
@@ -302,7 +326,7 @@ export async function settle(row: OnlinePayment, paymentRef: string, method: str
     .set({ status: "paid", method, ref: paymentRef, problem: "", paidAt: now, updatedAt: now })
     .where(and(eq(onlinePayments.id, row.id), notInArray(onlinePayments.status, ["paid", "held"])))
     .returning({ id: onlinePayments.id });
-  if (changed.length) tell(row, "paid");
+  if (changed.length) await tell(row, "paid");
   return "paid";
 }
 

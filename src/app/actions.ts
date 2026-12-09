@@ -21,6 +21,7 @@ import * as statsData from "@/lib/data/stats";
 import * as todosData from "@/lib/data/todos";
 import * as intakeData from "@/lib/data/intake";
 import * as settledData from "@/lib/data/settled";
+import * as notificationsData from "@/lib/data/notifications";
 import type { IntakeResult } from "@/components/features/IntakeFlow";
 import { requestStatus, invoiceStatus } from "@/db/schema";
 
@@ -411,4 +412,10 @@ export async function setInvoicingAction(_prev: ActionState, formData: FormData)
   }
   refresh();
   return { ok: true };
+}
+
+/** The client opened the notifications bell: it stops glowing for them. */
+export async function markNotificationsSeenAction() {
+  const viewer = await requireClient();
+  await notificationsData.markNotificationsSeen(viewer);
 }

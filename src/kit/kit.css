@@ -40,6 +40,53 @@
 .k-iconbtn svg { width: 17px; height: 17px; }
 .k-menu { display: none; }
 
+/* ── notifications bell (top right) and its panel ───── */
+.k-bellw { position: relative; }
+.k-bell { position: relative; }
+.k-bell.is-new { color: #7ED6A6; border-color: #3E7D5A; animation: k-glow 2.2s ease-in-out infinite; }
+.k-bell.is-new svg { animation: k-ring 4.4s ease-in-out infinite; transform-origin: 50% 12%; }
+.k-bell__n {
+  position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  display: grid; place-items: center; font: 700 10px/1 var(--font-body); color: #06120B; background: #7ED6A6;
+  border: 2px solid var(--band);
+}
+.k-bell__n[hidden], .k-ntf[hidden] { display: none; }
+@keyframes k-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(92, 191, 141, 0), 0 0 6px 0 rgba(92, 191, 141, .25); }
+  50% { box-shadow: 0 0 0 3px rgba(92, 191, 141, .18), 0 0 16px 2px rgba(92, 191, 141, .45); }
+}
+@keyframes k-ring { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(14deg); } 92% { transform: rotate(-12deg); } 95% { transform: rotate(7deg); } 98% { transform: rotate(-4deg); } }
+.k-ntf {
+  position: absolute; top: calc(100% + 10px); right: -8px; z-index: 40; width: min(400px, calc(100vw - 20px));
+  max-height: min(560px, calc(100vh - var(--band-h) - 30px)); display: flex; flex-direction: column;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-up);
+  overflow: hidden; animation: k-ntf-in .16s var(--ease);
+}
+@keyframes k-ntf-in { from { opacity: 0; transform: translateY(-4px); } }
+.k-ntf__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
+.k-ntf__head b { font: 800 15px/1.2 var(--font-display); letter-spacing: -.01em; }
+.k-ntf__head small { font-size: 12px; color: var(--ink-3); }
+.k-ntf__list { overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 4px 0; list-style: none; }
+.k-ntf__item {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 10px 16px; color: var(--ink);
+  text-decoration: none; border-left: 3px solid transparent;
+}
+a.k-ntf__item:hover { background: var(--surface-2); color: var(--ink); }
+.k-ntf__item.is-new { border-left-color: var(--forest); background: color-mix(in srgb, var(--forest) 6%, transparent); }
+.k-ntf__ic {
+  width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+  color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent);
+}
+.k-ntf__ic svg { width: 15px; height: 15px; }
+.k-ntf__t { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.k-ntf__b { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.k-ntf__time { display: block; margin-top: 3px; font-size: 11.5px; color: var(--ink-3); }
+.k-ntf__empty { padding: 28px 18px; text-align: center; font-size: 13.5px; color: var(--ink-3); }
+/* Where a notification leads: the row or card it is about flashes once, clear of the sticky band. */
+.k-main [id] { scroll-margin-top: calc(var(--band-h) + 20px); }
+.k-main :target, .k-main .is-target { animation: k-flash 2.6s var(--ease); }
+@keyframes k-flash { 0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--forest) 45%, transparent); background-color: color-mix(in srgb, var(--forest) 9%, transparent); } }
+
 .k-chip { position: relative; }
 .k-chip > button, .k-chip > .k-chip__btn {
   display: flex; align-items: center; gap: 9px; max-width: 240px; padding: 5px 10px 5px 6px; border-radius: 10px;
@@ -282,6 +329,7 @@ a.k-row:hover, button.k-row:hover { background: var(--surface-2); color: var(--i
 @media (prefers-reduced-motion: reduce) {
   .k-reveal, .k-draw, .k-sweep, .k-fade, .k-bar__f, .k-vbars i, .k-card, .k-btn { transition: none !important; }
   .k-live i { animation: none; }
+  .k-bell.is-new, .k-bell.is-new svg, .k-ntf, .k-main :target, .k-main .is-target { animation: none; }
 }
 
 /* ── responsive ─────────────────────────────────────── */
@@ -303,6 +351,7 @@ a.k-row:hover, button.k-row:hover { background: var(--surface-2); color: var(--i
   .k-brand__text { display: none; }
   .k-live span { display: none; }
   .k-live { padding: 6px; }
+  .k-ntf { position: fixed; top: calc(var(--band-h) + 10px); right: 10px; }
   .k-chip > button, .k-chip > .k-chip__btn { max-width: 160px; }
   .k-chip__t small { display: none; }
   .k-grid { gap: 14px; }

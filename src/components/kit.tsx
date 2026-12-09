@@ -75,6 +75,24 @@ const ICONS = {
   ),
   moon: <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  bell: (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <path d="M3 10h18M7 15h3" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
 } as const;
 
 export type KitIconName = keyof typeof ICONS;
@@ -139,7 +157,10 @@ export function KitCard({
   end,
   children,
   still = false,
+  id,
 }: {
+  /** An anchor, so a notification can lead straight to this card. */
+  id?: string;
   c?: SectionColour;
   icon: KitIconName;
   title: React.ReactNode;
@@ -151,7 +172,7 @@ export function KitCard({
   still?: boolean;
 }) {
   return (
-    <section className={`k-card k-c-${c} k-reveal ${span} ${still ? "k-card--still" : ""}`}>
+    <section id={id} className={`k-card k-c-${c} k-reveal ${span} ${still ? "k-card--still" : ""}`}>
       <div className="k-ch">
         <div className="k-ic">
           <KitIcon name={icon} />

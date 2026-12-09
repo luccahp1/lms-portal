@@ -38,6 +38,7 @@ import { TIME_ZONE } from "@/lib/format";
 import { leftOn } from "./invoices";
 import { inFlight } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
+import { notifyClient } from "./notifications";
 
 export type EmailKind = "billing" | "due_soon" | "autopay_failed" | "report" | "update";
 
@@ -475,6 +476,10 @@ export async function announceUpdate(
     };
   }
 
+  // The bell too, for every client (also those with update emails off), once per release.
+  for (const p of plan) {
+    await notifyClient(p.t.id, { kind: "update", title: `New in your portal: ${a.title}`, body: a.summary.join(" "), href: "/portal", key: `release:${a.release}` });
+  }
   const results: SendResult[] = [];
   for (const p of plan) {
     if (p.skip) {

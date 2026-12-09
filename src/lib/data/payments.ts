@@ -1,6 +1,8 @@
 import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, payments } from "@/db/schema";
+import { formatMoney } from "@/lib/format";
+import { notifyClient } from "./notifications";
 import { markRecorded } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
 
@@ -32,6 +34,10 @@ export async function syncPayments(
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
   const refs = list.map((p) => p.ref);
+  const [[before], had] = await Promise.all([
+    db.select({ monthlyCents: clients.monthlyCents }).from(clients).where(eq(clients.id, id)),
+    db.select({ ref: payments.ref }).from(payments).where(eq(payments.clientId, id)),
+  ]);
   await db.transaction(async (tx) => {
     await tx.update(clients).set(account).where(eq(clients.id, id));
     await tx
@@ -48,6 +54,26 @@ export async function syncPayments(
   // A Stripe payment Dash has recorded comes back with its payment intent as the ref: from now on
   // it is a real payment, and Billing stops showing it as "Received, processing".
   await markRecorded(id, refs);
+  // The bell: each payment once (the key matches the one an online payment used when it was paid,
+  // so a Stripe payment Dash sends back is not announced twice), and a change to the monthly price.
+  const known = new Set(had.map((p) => p.ref));
+  for (const p of list.filter((p) => !known.has(p.ref))) {
+    await notifyClient(id, {
+      kind: "payment",
+      title: `Payment received: ${formatMoney(p.amountCents)}. Thank you!`,
+      body: p.note ?? "",
+      href: "/portal/billing#payments",
+      key: `payment:${p.ref}`,
+    });
+  }
+  if (before && before.monthlyCents !== account.monthlyCents) {
+    await notifyClient(id, {
+      kind: "pricing",
+      title: account.monthlyCents ? `Your monthly price is now ${formatMoney(account.monthlyCents)}` : "Your monthly services have ended",
+      body: before.monthlyCents && account.monthlyCents ? `It was ${formatMoney(before.monthlyCents)}. Your next invoice uses the new price.` : "",
+      href: "/portal/billing",
+    });
+  }
   return listPayments(viewer, id);
 }
 

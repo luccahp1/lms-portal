@@ -5,6 +5,7 @@ import { agencies, clients, users } from "@/db/schema";
 import { assertAdmin, NotFoundError, resolveClientId, type Viewer } from "./viewer";
 import { createInvite } from "./invites";
 import { isStage } from "@/lib/intake";
+import { notifyClient } from "./notifications";
 
 export const getAgency = cache(async function getAgency(viewer: Viewer) {
   const [row] = await db.select().from(agencies).where(eq(agencies.id, viewer.agencyId));
@@ -100,10 +101,15 @@ export async function updateClient(
 ) {
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
+  const [before] = await db.select({ planName: clients.planName }).from(clients).where(eq(clients.id, id));
   await db
     .update(clients)
     .set({ name: input.name, websiteUrl: input.websiteUrl || null, planName: input.planName || null })
     .where(eq(clients.id, id));
+  const plan = input.planName || null;
+  if (plan && before && before.planName !== plan) {
+    await notifyClient(id, { kind: "pricing", title: `Your plan is now ${plan}`, href: "/portal/billing" });
+  }
 }
 
 // The link is rendered to the client as a button, so only a plain https address is stored:

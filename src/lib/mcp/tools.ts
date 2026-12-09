@@ -20,6 +20,7 @@ import * as signupsData from "@/lib/data/signups";
 import * as statsData from "@/lib/data/stats";
 import * as rankingsData from "@/lib/data/rankings";
 import * as todosData from "@/lib/data/todos";
+import * as notificationsData from "@/lib/data/notifications";
 import { fetchStoredFile, signedDownloadUrl } from "@/lib/storage";
 import { createPreviewLink } from "@/lib/data/preview";
 import { redeemSsoLink } from "@/lib/data/sso";
@@ -507,6 +508,35 @@ export const tools: Tool[] = [
     run: async (viewer, { clientId, body }) => {
       await messagesData.sendMessage(viewer, body, clientId);
       return { sent: true };
+    },
+  }),
+
+  // ---- Notifications (the bell in the client's portal) ----
+  tool({
+    name: "list_client_notifications",
+    description:
+      "What is in a client's notifications bell, newest first: invoices, payments, bill reminders, replies, " +
+      "to-dos, reports. Most are made by the portal as things happen; notify_client adds one by hand.",
+    input: z.object({ clientId, limit: z.number().int().min(1).max(100).optional() }),
+    readOnly: true,
+    run: async (viewer, { clientId, limit }) => (await notificationsData.listNotifications(viewer, clientId, limit)).items,
+  }),
+  tool({
+    name: "notify_client",
+    description:
+      "Put a notification in a client's bell (they see it in the portal, top right, and it glows). For news " +
+      "that isn't already automatic, e.g. 'Your new logo is ready'. href is where clicking it goes: a portal path " +
+      "such as /portal/files, /portal/billing, /portal/messages, /portal/requests/<id>, /portal/todos. Visible " +
+      "to the client: confirm the wording with Lucca first.",
+    input: z.object({
+      clientId,
+      title: z.string().trim().min(1).max(160),
+      body: z.string().trim().max(240).optional(),
+      href: z.string().trim().regex(/^\/portal(\/|$|\?|#)/, "href must be a portal path starting with /portal").optional(),
+    }),
+    run: async (viewer, { clientId, title, body, href }) => {
+      await notificationsData.postClientNotification(viewer, clientId, { title, body, href });
+      return { notified: true };
     },
   }),
 

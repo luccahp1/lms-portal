@@ -69,3 +69,6 @@ Tests need a real Postgres: see the Gotchas in HANDOFF.md for the embedded-postg
   `.env` kill switches (`CLIENT_EMAILS=off`, `AUTOPAY=off`) sit above them. A new email kind needs a `KINDS` entry.
 - Monthly reports publish themselves on the 1st from the hourly job (`publishDueReports`, src/lib/data/monthly-reports.ts).
   A published month is frozen: change it with MCP `publish_monthly_report` and `replace: true`, never by editing rows.
+- Notifications bell (docs/notifications.md): a new client-facing event (anything a client should hear about) calls
+  `notifyClient` in its data function, with an href to the page it is about and a `key` if it must happen once. It never
+  throws. The team's bell is in LMS Dash; it learns about client actions from the webhook (`by`, `actor`).

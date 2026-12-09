@@ -8,6 +8,8 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { listPayments } from "@/lib/data/payments";
 import { PaymentNotice } from "@/components/features/PaymentNotice";
 import { settledAccess } from "@/lib/data/settled";
+import { listNotifications } from "@/lib/data/notifications";
+import { NotificationBell } from "@/components/NotificationBell";
 
 function PreviewBanner({ clientName, personName }: { clientName: string; personName: string }) {
   return (
@@ -26,7 +28,7 @@ function PreviewBanner({ clientName, personName }: { clientName: string; personN
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireClient();
-  const [agency, client, requests, files, todoCount, payments, settled] = await Promise.all([
+  const [agency, client, requests, files, todoCount, payments, settled, bell] = await Promise.all([
     getAgency(viewer),
     getClient(viewer),
     listRequests(viewer),
@@ -34,6 +36,7 @@ export default async function PortalLayout({ children }: { children: React.React
     countOpenTodos(viewer),
     listPayments(viewer),
     settledAccess(viewer),
+    listNotifications(viewer),
   ]);
   const notice = <PaymentNotice payments={payments.filter((p) => !p.seenAt)} />;
 
@@ -43,6 +46,13 @@ export default async function PortalLayout({ children }: { children: React.React
       subtitle="Client portal"
       identity={{ title: client.name, detail: viewer.name }}
       dashboardUrl={client.dashboardUrl}
+      bell={
+        <NotificationBell
+          items={bell.items.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() }))}
+          unread={bell.unread}
+          canMark={!viewer.previewBy}
+        />
+      }
       nav={[
         { href: "/portal", label: "Overview", icon: "home", exact: true },
         { href: "/portal/todos", label: "To-dos", icon: "todos", badge: todoCount },

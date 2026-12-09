@@ -5,6 +5,7 @@ import { clients, requestComments, requests, users, type RequestStatus } from "@
 import { notifyDash } from "@/lib/webhook";
 import { assertAdmin, NotFoundError, resolveClientId, type Viewer } from "./viewer";
 import { noteCounts, notesForRequests } from "./review";
+import { notifyClient } from "./notifications";
 
 export const listRequests = cache(async function listRequests(viewer: Viewer, clientId?: string) {
   const id = await resolveClientId(viewer, clientId);
@@ -78,7 +79,10 @@ export async function createRequest(viewer: Viewer, input: { title: string; deta
     .insert(requests)
     .values({ agencyId: viewer.agencyId, clientId: id, title: input.title, details: input.details, createdById: viewer.userId })
     .returning({ id: requests.id });
-  notifyDash("request.created", { id: row.id, clientId: id, title: input.title, status: "received" });
+  notifyDash("request.created", { id: row.id, clientId: id, title: input.title, status: "received" }, viewer);
+  if (viewer.role !== "client") {
+    await notifyClient(id, { kind: "request", title: `New request from us: ${input.title}`, body: input.details, href: `/portal/requests/${row.id}` });
+  }
   return row.id;
 }
 
@@ -88,22 +92,36 @@ export async function addRequestComment(viewer: Viewer, requestId: string, body:
     await tx.insert(requestComments).values({ agencyId: viewer.agencyId, requestId: request.id, authorId: viewer.userId, body });
     await tx.update(requests).set({ updatedAt: new Date() }).where(eq(requests.id, request.id));
   });
-  notifyDash("request.commented", request);
+  notifyDash("request.commented", request, viewer);
+  if (viewer.role !== "client") {
+    await notifyClient(request.clientId, { kind: "request", title: `${viewer.name} replied on "${request.title}"`, body, href: `/portal/requests/${request.id}` });
+  }
 }
 
 export async function setRequestStatus(viewer: Viewer, requestId: string, status: RequestStatus) {
   assertAdmin(viewer);
   const request = await loadRequest(viewer, requestId);
   await db.update(requests).set({ status, updatedAt: new Date() }).where(eq(requests.id, request.id));
-  notifyDash("request.updated", { ...request, status });
+  notifyDash("request.updated", { ...request, status }, viewer);
+  const said = STATUS_NOTICE[status];
+  if (said && status !== request.status) {
+    await notifyClient(request.clientId, { kind: "request", title: `${said}: ${request.title}`, href: `/portal/requests/${request.id}` });
+  }
 }
+
+// What the client's bell says when we move their request along.
+const STATUS_NOTICE: Partial<Record<RequestStatus, string>> = {
+  in_progress: "We're working on it",
+  review: "Ready for you to look over",
+  done: "Done",
+};
 
 /** Client signs off on a change the agency put up for review. */
 export async function approveRequest(viewer: Viewer, requestId: string) {
   const request = await loadRequest(viewer, requestId);
   if (request.status !== "review") throw new NotFoundError("Request is not waiting for approval");
   await db.update(requests).set({ status: "done", updatedAt: new Date() }).where(eq(requests.id, request.id));
-  notifyDash("request.updated", { ...request, status: "done" });
+  notifyDash("request.updated", { ...request, status: "done" }, viewer);
 }
 
 /** Admin only. For test tickets and spam; real requests are closed with status done. */
@@ -111,7 +129,7 @@ export async function deleteRequest(viewer: Viewer, requestId: string) {
   assertAdmin(viewer);
   const request = await loadRequest(viewer, requestId);
   await db.delete(requests).where(eq(requests.id, request.id));
-  notifyDash("request.deleted", request);
+  notifyDash("request.deleted", request, viewer);
 }
 
 /**

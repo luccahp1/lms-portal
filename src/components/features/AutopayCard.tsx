@@ -27,7 +27,7 @@ export function AutopayCard({ autopay, monthlyCents, open, covered, today, testM
   const monthly = nextMonthly(today);
 
   return (
-    <KitCard
+    <KitCard id="autopay"
       c="violet"
       icon="check"
       title="Autopay"

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { messages, users } from "@/db/schema";
 import { resolveClientId, type Viewer } from "./viewer";
 import { notifyDashActivity } from "@/lib/webhook";
+import { notifyClient } from "./notifications";
 
 export async function listMessages(viewer: Viewer, clientId?: string) {
   const id = await resolveClientId(viewer, clientId);
@@ -24,5 +25,6 @@ export async function listMessages(viewer: Viewer, clientId?: string) {
 export async function sendMessage(viewer: Viewer, body: string, clientId?: string) {
   const id = await resolveClientId(viewer, clientId);
   await db.insert(messages).values({ agencyId: viewer.agencyId, clientId: id, authorId: viewer.userId, body });
-  if (viewer.role === "client") notifyDashActivity("message.created", id);
+  if (viewer.role === "client") notifyDashActivity("message.created", id, { by: viewer.name });
+  else await notifyClient(id, { kind: "message", title: `New message from ${viewer.name}`, body, href: "/portal/messages" });
 }

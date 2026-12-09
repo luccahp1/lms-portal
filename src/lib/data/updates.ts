@@ -2,6 +2,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { monthlyNotes, workLog } from "@/db/schema";
 import { assertAdmin, NotFoundError, resolveClientId, type Viewer } from "./viewer";
+import { notifyClient } from "./notifications";
+import { formatMonth } from "@/lib/format";
 
 // Monthly notes ("Your October update") and the "What we did for you" work log.
 
@@ -45,6 +47,13 @@ export async function upsertNote(
       target: [monthlyNotes.clientId, monthlyNotes.month],
       set: { wins: input.wins, workingOn: input.workingOn, nextMonth: input.nextMonth, authorId: viewer.userId },
     });
+  await notifyClient(id, {
+    kind: "update",
+    title: `Your ${formatMonth(month).split(" ")[0]} update from us is here`,
+    body: input.wins,
+    href: "/portal",
+    key: `note:${input.month}`,
+  });
 }
 
 export async function listWorkLog(viewer: Viewer, clientId?: string, limit = 50) {
@@ -65,6 +74,7 @@ export async function addWorkLog(
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
   await db.insert(workLog).values({ agencyId: viewer.agencyId, clientId: id, ...input });
+  await notifyClient(id, { kind: "work", title: `We did: ${input.title}`, href: "/portal" });
 }
 
 export async function deleteWorkLog(viewer: Viewer, entryId: string) {

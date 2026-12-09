@@ -15,6 +15,7 @@ export function AppShell({
   nav,
   banner,
   dashboardUrl,
+  bell,
   children,
 }: {
   agencyName: string;
@@ -27,6 +28,8 @@ export function AppShell({
   banner?: React.ReactNode;
   /** The client's own job dashboard, when they have one: an "Open your dashboard" link in the nav. */
   dashboardUrl?: string | null;
+  /** The notifications bell, top right (the client portal). */
+  bell?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -46,6 +49,7 @@ export function AppShell({
           <i />
           <span>LIVE</span>
         </span>
+        {bell}
         <ThemeToggle />
         <div className="k-chip">
           <button type="button" disabled title={identity.detail}>

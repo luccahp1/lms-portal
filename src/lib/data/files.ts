@@ -5,6 +5,7 @@ import { files, users, type FileApproval } from "@/db/schema";
 import { assertAdmin, NotFoundError, resolveClientId, type Viewer } from "./viewer";
 import { deleteStoredFile, storeFile } from "@/lib/storage";
 import { notifyDashActivity } from "@/lib/webhook";
+import { notifyClient } from "./notifications";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -98,7 +99,13 @@ export async function uploadFile(
     await deleteStoredFile(storageKey);
     throw err;
   }
-  if (viewer.role === "client") notifyDashActivity("file.uploaded", id, { name: input.name });
+  if (viewer.role === "client") notifyDashActivity("file.uploaded", id, { name: input.name, by: viewer.name });
+  else
+    await notifyClient(id, {
+      kind: "file",
+      title: approval === "pending" ? `Please look over and approve: ${input.name}` : `New file from us: ${input.name}`,
+      href: "/portal/files",
+    });
   return fileId;
 }
 
@@ -107,7 +114,7 @@ export async function respondToFile(viewer: Viewer, fileId: string, decision: "a
   const file = await getFile(viewer, fileId);
   if (viewer.role !== "client" || file.approval !== "pending") throw new NotFoundError();
   await db.update(files).set({ approval: decision }).where(eq(files.id, file.id));
-  notifyDashActivity("file.responded", file.clientId, { name: file.name, decision });
+  notifyDashActivity("file.responded", file.clientId, { name: file.name, decision, by: viewer.name });
 }
 
 export async function deleteFile(viewer: Viewer, fileId: string) {

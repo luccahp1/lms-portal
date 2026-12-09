@@ -97,6 +97,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           sub={b.owing === 0 ? "You're all paid up. Thank you!" : b.overdueCount ? `${formatMoney(b.overdue)} past due` : b.nextDue ? `Next payment due ${formatDate(b.nextDue)}` : "Due now"}
           span="k-s8"
           still
+          id="pay"
         >
           <div className="k-tiles">
             <KitTile
@@ -124,7 +125,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           {b.open.length > 0 && (
             <div className="k-rows">
               {b.open.map((i) => (
-                <div className="k-row flex-wrap sm:flex-nowrap" key={i.number}>
+                <div className="k-row flex-wrap sm:flex-nowrap" key={i.number} id={`pay-${i.number}`}>
                   <span className="k-dot" />
                   <div className="k-row__m">
                     <b>{i.description || `Invoice ${i.number}`}</b>
@@ -184,7 +185,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           )}
         </KitCard>
 
-        <KitCard c="jay" icon="history" title="Payments" sub="Every payment we've received" span="k-s4" still>
+        <KitCard c="jay" icon="history" title="Payments" sub="Every payment we've received" span="k-s4" still id="payments">
           {payments.length || pay.pending.length ? (
             <div className="k-rows">
               {pay.pending.map((p) => (
@@ -225,7 +226,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <AutopayCard autopay={auto} monthlyCents={client.monthlyCents} open={b.open} covered={pay.covered} today={now} testMode={pay.testMode} />
         )}
 
-        <div className="k-s12 k-reveal">
+        <div className="k-s12 k-reveal" id="invoices">
           <InvoiceTable invoices={invoices} today={now} processing={pay.covered} />
         </div>
 
