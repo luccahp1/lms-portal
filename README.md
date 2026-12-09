@@ -27,7 +27,7 @@ and creates their own login (`/start/<token>`), a project card on their Overview
 website changes**: their own site served through the portal with comment, edit-text, draw and
 page-note tools ([docs/website-changes.md](docs/website-changes.md)).
 
-**Client emails (deployed 2026-12-04, held with `CLIENT_EMAILS=off`):** the month's invoice, a reminder 3 days before
+**Client emails (live since 2026-12-09):** the month's invoice, a reminder 3 days before
 an invoice is due, the monthly report, and "new in your portal" announcements when asked, from
 hello@londonmarketingsolutions.ca ([docs/client-emails.md](docs/client-emails.md)).
 

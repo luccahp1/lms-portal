@@ -185,11 +185,9 @@ Deployed 2026-12-04 with `CLIENT_EMAILS=off`. To see every email in hello@'s Gma
 (the real ones the job would send now, plus a sample of each kind), sending nothing: in
 `/srv/apps/lms-portal/src`, `npx tsx --env-file=.env scripts/email-samples.ts --drafts`.
 
-Still to do, each after Lucca's OK:
-
-1. Remove `CLIENT_EMAILS=off` from `.env` and restart `lms-portal`. Nothing goes yet: Lucca then
-   turns on the main switch and the emails he wants in LMS Dash > Automations.
-2. After a few weeks of clean DMARC reports, tighten to `p=quarantine`.
+Live since 2026-12-09: `CLIENT_EMAILS=off` is out of `.env` and every email switch is on (the
+autopay switch is still off). Still to do, after Lucca's OK: after a few weeks of clean DMARC
+reports, tighten to `p=quarantine`.
 
 `CLIENT_EMAILS=off` in `.env` stops the scheduled emails without a deploy. Gmail allows about 2,000
 emails a day per account, far above what the portal sends.

@@ -1,5 +1,16 @@
 # Handoff
 
+## 2026-12-09: Client emails turned on
+
+`CLIENT_EMAILS=off` removed from `/srv/apps/lms-portal/.env` (backup
+`/srv/backups/lms-portal/env.20261209-214331.pre-client-emails.bak`) and `lms-portal` restarted.
+Automations switches on: `client_emails`, `billing`, `due_soon`, `autopay_failed`, `report`. The
+`autopay` switch stays off: the live Stripe key still can't read Customers (see the 2026-12-04 entry).
+Maple's December invoice LMS-0006 was marked sent in Dash, then `send_due_client_emails` sent
+Maple's December billing email ($665: LMS-0002 $250 and LMS-0004 $50 past due, LMS-0006 $365 due
+Dec 16) and the November report email to office@maplerental.ca. To hold everything again, put
+`CLIENT_EMAILS=off` back in `.env` and restart.
+
 ## 2026-12-08: Notifications bell for clients
 
 Every client has a bell top right in the portal (docs/notifications.md). It glows with a count when
