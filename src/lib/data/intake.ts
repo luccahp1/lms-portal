@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { agencies, clients, intakes, startLinks, users } from "@/db/schema";
 import { hashPassword, randomToken, sha256 } from "@/lib/auth/crypto";
 import { cleanAnswers } from "@/lib/intake";
-import { findTemplate } from "@/lib/templates";
+import { CUSTOM_DESIGN, findTemplate } from "@/lib/templates";
 import { notifyDashActivity } from "@/lib/webhook";
 import { assertAdmin, ForbiddenError, NotFoundError, resolveClientId, type Viewer } from "./viewer";
 
@@ -70,9 +70,10 @@ export async function getIntake(viewer: Viewer, clientId?: string) {
   return readIntake(await resolveClientId(viewer, clientId));
 }
 
-async function writeIntake(ref: { clientId: string; agencyId: string }, patch: IntakePatch) {
+async function writeIntake(ref: { clientId: string; agencyId: string }, patch: IntakePatch, team = false) {
   const before = await readIntake(ref.clientId);
-  if (patch.templateSlug !== undefined && !findTemplate(patch.templateSlug)) throw new NotFoundError("No such design");
+  const custom = team && patch.templateSlug === CUSTOM_DESIGN.slug;
+  if (patch.templateSlug !== undefined && !custom && !findTemplate(patch.templateSlug)) throw new NotFoundError("No such design");
   const next = {
     templateSlug: patch.templateSlug ?? before.templateSlug,
     templateNote: patch.templateNote !== undefined ? patch.templateNote.trim().slice(0, 2000) : before.templateNote,
@@ -95,7 +96,7 @@ async function writeIntake(ref: { clientId: string; agencyId: string }, patch: I
 export async function saveIntake(viewer: Viewer, patch: IntakePatch, clientId?: string) {
   if (viewer.previewBy) throw new ForbiddenError();
   const id = await resolveClientId(viewer, clientId);
-  return writeIntake({ clientId: id, agencyId: viewer.agencyId }, patch);
+  return writeIntake({ clientId: id, agencyId: viewer.agencyId }, patch, viewer.role === "agency_admin");
 }
 
 // ---- the start link, used without a login ----

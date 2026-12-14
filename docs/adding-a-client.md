@@ -22,7 +22,9 @@ one. Only its hash is stored (`start_links`). Without logging in, the client:
    client, so there is no approval step. The link is then spent.
 
 Picked a design together in a meeting? Record it in Dash (**Picked in the meeting**) or with
-`save_intake`. The public gallery is `/templates` (add `?name=&phone=&city=` to personalise it).
+`save_intake`. A site we build for them instead (in a client repo) is the pick `custom`, shown as
+"Built for you"; only the team can set it, and the site itself is the review source
+(`set_review_source`). The public gallery is `/templates` (add `?name=&phone=&city=` to personalise it).
 
 After that the same things live on the client's **Your project** page (`/portal/project`).
 

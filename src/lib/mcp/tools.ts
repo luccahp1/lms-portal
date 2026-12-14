@@ -27,7 +27,7 @@ import { redeemSsoLink } from "@/lib/data/sso";
 import * as intakeData from "@/lib/data/intake";
 import * as reviewData from "@/lib/data/review";
 import { INTAKE_QUESTIONS, STAGES } from "@/lib/intake";
-import { findTemplate, TEMPLATES } from "@/lib/templates";
+import { CUSTOM_DESIGN, designName, findTemplate, TEMPLATES } from "@/lib/templates";
 import { TEMPLATE_KINDS } from "@/lib/email/copy";
 
 // Everything an agency admin can do in the portal, as MCP tools.
@@ -843,7 +843,7 @@ export const tools: Tool[] = [
         client,
         intake: {
           ...intake,
-          templateName: findTemplate(intake.templateSlug)?.name ?? null,
+          templateName: designName(intake.templateSlug),
           questions: INTAKE_QUESTIONS.map((q) => ({ key: q.key, label: q.label, answer: intake.answers[q.key] ?? "" })),
         },
         startLink,
@@ -917,7 +917,11 @@ export const tools: Tool[] = [
       const template = findTemplate(intake.templateSlug);
       return {
         ...intake,
-        template: template ? { slug: template.slug, name: template.name, url: `${appUrl()}/templates/${template.slug}` } : null,
+        template: template
+          ? { slug: template.slug, name: template.name, url: `${appUrl()}/templates/${template.slug}` }
+          : intake.templateSlug === CUSTOM_DESIGN.slug
+            ? { slug: CUSTOM_DESIGN.slug, name: CUSTOM_DESIGN.name, url: null }
+            : null,
         questions: INTAKE_QUESTIONS.map((q) => ({ key: q.key, label: q.label, answer: intake.answers[q.key] ?? "" })),
         startLink,
       };
@@ -929,7 +933,11 @@ export const tools: Tool[] = [
       "Record a design pick or intake answers for a client, e.g. when they chose in a meeting. answers replaces all answers, so pass the full set (keys from get_intake's questions).",
     input: z.object({
       clientId,
-      templateSlug: z.string().max(40).optional().describe("A slug from list_site_templates"),
+      templateSlug: z
+        .string()
+        .max(40)
+        .optional()
+        .describe('A slug from list_site_templates, or "custom" when we build the site for them (its address is the review source, set_review_source)'),
       templateNote: z.string().max(2000).optional(),
       answers: z.record(z.string(), z.string().max(2000)).optional(),
     }),

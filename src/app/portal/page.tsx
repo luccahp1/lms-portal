@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireClient } from "@/lib/auth/session";
 import { getAgency, getClient } from "@/lib/data/clients";
 import { getIntake } from "@/lib/data/intake";
-import { findTemplate } from "@/lib/templates";
+import { designName } from "@/lib/templates";
 import { ProjectTracker, showProjectTracker } from "@/components/features/ProjectTracker";
 import { getLatestNote, listWorkLog } from "@/lib/data/updates";
 import { listRequests } from "@/lib/data/requests";
@@ -142,7 +142,7 @@ export default async function PortalOverview() {
         {showProjectTracker(client.stage) && (
           <ProjectTracker
             stage={client.stage}
-            templateName={findTemplate(intake.templateSlug)?.name ?? null}
+            templateName={designName(intake.templateSlug)}
             answersSent={Boolean(intake.submittedAt)}
             openTodos={openTodos.length}
             hasSite={hasSite}

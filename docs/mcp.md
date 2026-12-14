@@ -99,7 +99,7 @@ data-layer function. Mark it `readOnly` or `destructive` as appropriate, and cov
 | `list_site_templates` | The ten site designs with a link to each |
 | `create_start_link { clientId, contactName? }` | A client's personal start link (30 days). Returns the URL once |
 | `get_intake { clientId }` | The design they picked, their note, their answers, the link's state |
-| `save_intake { clientId, templateSlug?, templateNote?, answers? }` | Record a pick or answers made in a meeting |
+| `save_intake { clientId, templateSlug?, templateNote?, answers? }` | Record a pick or answers made in a meeting. `templateSlug: "custom"` is a site we built for them |
 | `set_client_stage { clientId, stage }` | discovery, design, build, review, launched, or "" |
 | `set_review_source { clientId, url }` | What Request website changes loads; empty for the live site |
 | `set_change_note_done { noteId, done }` | Tick a change note. The client sees it |

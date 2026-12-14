@@ -1,5 +1,14 @@
 # Handoff
 
+## 2026-12-14: "custom" design pick
+
+`save_intake` (team only) accepts `templateSlug: "custom"`: a site we built for the client instead
+of one of the ten designs (`CUSTOM_DESIGN` in `src/lib/templates.ts`, shown as "Built for you" via
+`designName()`). The start link and the client's own portal still only take the ten. LMS Dash shows
+the built site (the review source) on the client's Onboarding page. London Transport Solutions is
+set to it. Test: tests/intake.test.ts. `tests/emails.test.ts` "autopay: the billing email..." already
+failed on main before this change.
+
 ## 2026-12-09: Client emails turned on
 
 `CLIENT_EMAILS=off` removed from `/srv/apps/lms-portal/.env` (backup

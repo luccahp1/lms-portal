@@ -42,6 +42,17 @@ export function findTemplate(slug: string | null | undefined): SiteTemplate | un
   return TEMPLATES.find((t) => t.slug === slug);
 }
 
+/** The pick for a site we build for the client instead of starting from one of the ten designs.
+ *  Only the team records it (save_intake, LMS Dash); the site itself is the client's review
+ *  source (set_review_source). Clients never see it in the gallery. */
+export const CUSTOM_DESIGN = { slug: "custom", name: "Built for you" } as const;
+
+/** The name to show for a design pick: one of the ten, the custom site, or null. */
+export function designName(slug: string | null | undefined): string | null {
+  if (slug === CUSTOM_DESIGN.slug) return CUSTOM_DESIGN.name;
+  return findTemplate(slug)?.name ?? null;
+}
+
 export type TemplateFill = { business?: string | null; phone?: string | null; city?: string | null };
 
 function escapeHtml(text: string) {

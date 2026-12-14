@@ -87,6 +87,16 @@ describe("start links", () => {
     expect((await intakeData.getStartLinkState(admin, clientA.client.id))!.state).toBe("expired");
   });
 
+  it("take a custom site from the team but not from the client", async () => {
+    const { admin, clientA } = await makeAgency();
+    const { token } = await intakeData.createStartLink(admin, clientA.client.id);
+    await expect(intakeData.saveIntakeByToken(token, { templateSlug: "custom" })).rejects.toThrow("No such design");
+    await expect(intakeData.saveIntake(clientA.viewer, { templateSlug: "custom" })).rejects.toThrow("No such design");
+    await intakeData.saveIntake(admin, { templateSlug: "custom", templateNote: "Built in the LTS repo" }, clientA.client.id);
+    expect((await intakeData.getIntake(admin, clientA.client.id)).templateSlug).toBe("custom");
+    expect((await call(admin, "get_intake", { clientId: clientA.client.id })).data.template.name).toBe("Built for you");
+  });
+
   it("save the pick and the answers without a login, for that one client", async () => {
     const { admin, clientA, clientB } = await makeAgency();
     const { token } = await intakeData.createStartLink(admin, clientA.client.id);
