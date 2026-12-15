@@ -26,7 +26,7 @@
  */
 import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { agencies, autopay, clients, emailSends, invoices, monthlyReports, onlinePayments, users } from "@/db/schema";
+import { agencies, autopay, clients, emailSends, invoices, monthlyReports, onlinePayments } from "@/db/schema";
 import { autopayDay } from "@/lib/billing";
 import { sendMail, smtpConfig, verifySmtp } from "@/lib/email/send";
 import { autopayFailedEmail, billingEmail, dueSoonEmail, reportEmail, updateEmail, type BillingLine, type Rendered, type UpdateSection } from "@/lib/email/messages";
@@ -39,6 +39,7 @@ import { leftOn } from "./invoices";
 import { inFlight } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
 import { notifyClient } from "./notifications";
+import { loginsByClient } from "./companies";
 
 export type EmailKind = "billing" | "due_soon" | "autopay_failed" | "report" | "update";
 
@@ -85,15 +86,9 @@ type Person = { email: string; name: string };
 /** Who hears about a client's account: its active portal logins. */
 async function recipientsByClient(clientIds: string[]): Promise<Map<string, Person[]>> {
   const out = new Map<string, Person[]>();
-  if (!clientIds.length) return out;
-  const rows = await db
-    .select({ clientId: users.clientId, email: users.email, name: users.name })
-    .from(users)
-    .where(and(inArray(users.clientId, clientIds), eq(users.role, "client"), eq(users.status, "active")))
-    .orderBy(users.createdAt);
-  for (const r of rows) {
-    if (!r.clientId || !r.email.includes("@")) continue;
-    out.set(r.clientId, [...(out.get(r.clientId) ?? []), { email: r.email, name: r.name }]);
+  for (const [clientId, people] of await loginsByClient(clientIds)) {
+    const ok = people.filter((p) => p.email.includes("@")).map(({ email, name }) => ({ email, name }));
+    if (ok.length) out.set(clientId, ok);
   }
   return out;
 }

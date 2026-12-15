@@ -10,6 +10,8 @@ import { PaymentNotice } from "@/components/features/PaymentNotice";
 import { settledAccess } from "@/lib/data/settled";
 import { listNotifications } from "@/lib/data/notifications";
 import { NotificationBell } from "@/components/NotificationBell";
+import { listCompanies } from "@/lib/data/companies";
+import { CompanySwitcher } from "@/components/CompanySwitcher";
 
 function PreviewBanner({ clientName, personName }: { clientName: string; personName: string }) {
   return (
@@ -28,7 +30,7 @@ function PreviewBanner({ clientName, personName }: { clientName: string; personN
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireClient();
-  const [agency, client, requests, files, todoCount, payments, settled, bell] = await Promise.all([
+  const [agency, client, requests, files, todoCount, payments, settled, bell, companies] = await Promise.all([
     getAgency(viewer),
     getClient(viewer),
     listRequests(viewer),
@@ -37,6 +39,7 @@ export default async function PortalLayout({ children }: { children: React.React
     listPayments(viewer),
     settledAccess(viewer),
     listNotifications(viewer),
+    listCompanies(viewer),
   ]);
   const notice = <PaymentNotice payments={payments.filter((p) => !p.seenAt)} />;
 
@@ -46,6 +49,11 @@ export default async function PortalLayout({ children }: { children: React.React
       subtitle="Client portal"
       identity={{ title: client.name, detail: viewer.name }}
       dashboardUrl={client.dashboardUrl}
+      switcher={
+        companies.length > 1 && (
+          <CompanySwitcher companies={companies.map(({ id, name, current }) => ({ id, name, current }))} person={viewer.name} />
+        )
+      }
       bell={
         <NotificationBell
           items={bell.items.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() }))}

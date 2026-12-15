@@ -2,11 +2,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { and, eq, gt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
 import { randomToken, sha256 } from "./crypto";
 import { NotFoundError, type Viewer } from "@/lib/data/viewer";
+import { viewerForSession } from "@/lib/data/companies";
 import { previewSessionViewer, previewViewer, PREVIEW_SESSION_TTL_MS, endPreviewSession } from "@/lib/data/preview";
 
 const COOKIE = "lms_session";
@@ -48,23 +49,15 @@ export async function endSession() {
 }
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
-  const token = (await cookies()).get(COOKIE)?.value;
-  if (!token) return null;
-  const [row] = await db
-    .select({
-      userId: users.id,
-      agencyId: users.agencyId,
-      role: users.role,
-      status: users.status,
-      clientId: users.clientId,
-      name: users.name,
-      email: users.email,
-    })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date())));
-  return row ?? null;
+  const id = await currentSessionId();
+  return id ? viewerForSession(id) : null;
 });
+
+/** sha256 of this browser's session cookie, as stored in sessions.id. */
+export async function currentSessionId(): Promise<string | null> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  return token ? sha256(token) : null;
+}
 
 /** Logged in and approved. Pending sign-ups are sent to the waiting page. */
 export async function requireViewer(): Promise<Viewer> {

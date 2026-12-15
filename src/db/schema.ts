@@ -118,7 +118,23 @@ export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  // The company this session is looking at, for a login with more than one (client_access).
+  // Null means the user's own client (users.client_id), which is where every login starts.
+  activeClientId: uuid("active_client_id").references(() => clients.id, { onDelete: "set null" }),
 });
+
+// More companies for one client login: an owner of two businesses keeps one login and switches
+// between them from the top bar (src/lib/data/companies.ts). users.client_id stays their home
+// company; each row here adds one more.
+export const clientAccess = pgTable(
+  "client_access",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index("client_access_client_idx").on(t.clientId)],
+);
 
 // "View as client" opened from LMS Dash: a one-time link (minutes) that becomes a
 // preview-only session for one client. It can render /portal pages for that client and

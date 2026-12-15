@@ -141,6 +141,13 @@
       "when": 1797365464169,
       "tag": "0019_late_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797369774134,
+      "tag": "0020_client_access",
+      "breakpoints": true
     }
   ]
 }

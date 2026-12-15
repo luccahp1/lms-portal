@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { previewLinks, previewSessions, users } from "@/db/schema";
 import { randomToken, sha256 } from "@/lib/auth/crypto";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
+import { belongsToClient } from "./companies";
 
 // Stands in for the client user when a client has nobody who can log in yet,
 // so nothing in the portal counts as "yours".
@@ -20,7 +21,7 @@ export async function previewViewer(admin: Viewer, clientId: string, userId?: st
   const people = await db
     .select({ userId: users.id, name: users.name, email: users.email })
     .from(users)
-    .where(and(eq(users.clientId, id), eq(users.role, "client"), eq(users.status, "active")))
+    .where(and(belongsToClient(id), eq(users.role, "client"), eq(users.status, "active")))
     .orderBy(asc(users.createdAt));
   const person = people.find((p) => p.userId === userId) ?? people[0];
   return {

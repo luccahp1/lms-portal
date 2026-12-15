@@ -72,3 +72,6 @@ Tests need a real Postgres: see the Gotchas in HANDOFF.md for the embedded-postg
 - Notifications bell (docs/notifications.md): a new client-facing event (anything a client should hear about) calls
   `notifyClient` in its data function, with an href to the page it is about and a `key` if it must happen once. It never
   throws. The team's bell is in LMS Dash; it learns about client actions from the webhook (`by`, `actor`).
+- A client login can open more than one company (docs/multiple-companies.md): `viewer.clientId` is the session's open
+  company, not `users.client_id`. To find a company's people use `belongsToClient`/`loginsByClient`
+  (src/lib/data/companies.ts), never `eq(users.clientId, ...)`.

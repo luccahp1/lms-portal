@@ -5,6 +5,7 @@ import { clients, requests, users } from "@/db/schema";
 import { createRequest } from "./requests";
 import { randomToken } from "@/lib/auth/crypto";
 import { assertAdmin, ForbiddenError, resolveClientId, type Viewer } from "./viewer";
+import { belongsToClient } from "./companies";
 
 // Settled invoicing inside the portal (docs/settled.md). Settled is its own service: it reads the
 // client's e-Transfer emails, checks Interac's signature, talks to Stripe and keeps the books.
@@ -65,7 +66,7 @@ async function provision(clientId: string): Promise<{ orgId: string; key: string
   const [owner] = await db
     .select({ email: users.email, name: users.name })
     .from(users)
-    .where(and(eq(users.clientId, clientId), eq(users.status, "active"), eq(users.role, "client")))
+    .where(and(belongsToClient(clientId), eq(users.status, "active"), eq(users.role, "client")))
     .orderBy(asc(users.createdAt))
     .limit(1);
   if (!client) throw new SettledError("That client was not found.");

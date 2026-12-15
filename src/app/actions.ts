@@ -7,7 +7,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireAdmin, requireClient, requireViewer } from "@/lib/auth/session";
+import { currentSessionId, requireAdmin, requireClient, requireViewer } from "@/lib/auth/session";
 import type { Viewer } from "@/lib/data/viewer";
 import * as clientsData from "@/lib/data/clients";
 import * as requestsData from "@/lib/data/requests";
@@ -22,6 +22,7 @@ import * as todosData from "@/lib/data/todos";
 import * as intakeData from "@/lib/data/intake";
 import * as settledData from "@/lib/data/settled";
 import * as notificationsData from "@/lib/data/notifications";
+import * as companiesData from "@/lib/data/companies";
 import type { IntakeResult } from "@/components/features/IntakeFlow";
 import { requestStatus, invoiceStatus } from "@/db/schema";
 
@@ -180,9 +181,38 @@ export async function resetLinkAction(_prev: ActionState, formData: FormData): P
 
 export async function removeClientUserAction(formData: FormData) {
   const viewer = await requireAdmin();
-  const input = parse(z.object({ userId: z.string().uuid() }), formData);
-  await clientsData.removeClientUser(viewer, input.userId);
+  const input = parse(z.object({ userId: z.string().uuid(), clientId: optionalId }), formData);
+  await clientsData.removeClientUser(viewer, input.userId, input.clientId);
   refresh();
+}
+
+/** Admin: let an existing client login (by email) also open this client. */
+export async function grantClientAccessAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const viewer = await requireAdmin();
+  const parsed = z
+    .object({ clientId: z.string().uuid(), email: z.string().trim().email("Enter the email they log in with.").max(320) })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  try {
+    await companiesData.grantClientAccess(viewer, parsed.data.clientId, { email: parsed.data.email });
+  } catch (err) {
+    if (err instanceof companiesData.NotAClientLoginError) return { error: err.message };
+    throw err;
+  }
+  refresh();
+  return { ok: true };
+}
+
+// ---- Client: switch between the companies one login can open ----
+
+export async function switchCompanyAction(formData: FormData) {
+  const viewer = await requireViewer();
+  const sessionId = await currentSessionId();
+  const input = parse(z.object({ clientId: z.string().uuid() }), formData);
+  if (!sessionId) redirect("/login");
+  await companiesData.switchCompany(viewer, sessionId, input.clientId);
+  refresh();
+  redirect("/portal");
 }
 
 // ---- Admin: sign-ups ----

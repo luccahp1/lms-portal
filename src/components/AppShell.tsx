@@ -16,6 +16,7 @@ export function AppShell({
   banner,
   dashboardUrl,
   bell,
+  switcher,
   children,
 }: {
   agencyName: string;
@@ -30,6 +31,8 @@ export function AppShell({
   dashboardUrl?: string | null;
   /** The notifications bell, top right (the client portal). */
   bell?: React.ReactNode;
+  /** Replaces the account chip, for a login with more than one company. */
+  switcher?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -51,15 +54,17 @@ export function AppShell({
         </span>
         {bell}
         <ThemeToggle />
-        <div className="k-chip">
-          <button type="button" disabled title={identity.detail}>
-            <span className="k-av">{initials(identity.title)}</span>
-            <span className="k-chip__t">
-              <small>Your account</small>
-              <span>{identity.title}</span>
-            </span>
-          </button>
-        </div>
+        {switcher ?? (
+          <div className="k-chip">
+            <button type="button" disabled title={identity.detail}>
+              <span className="k-av">{initials(identity.title)}</span>
+              <span className="k-chip__t">
+                <small>Your account</small>
+                <span>{identity.title}</span>
+              </span>
+            </button>
+          </div>
+        )}
       </header>
       <div className="k-shell">
         <nav className="k-side" id="side" aria-label="Main">

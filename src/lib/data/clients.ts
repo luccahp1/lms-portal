@@ -6,6 +6,7 @@ import { assertAdmin, NotFoundError, resolveClientId, type Viewer } from "./view
 import { createInvite } from "./invites";
 import { isStage } from "@/lib/intake";
 import { notifyClient } from "./notifications";
+import { belongsToClient, revokeClientAccess } from "./companies";
 
 export const getAgency = cache(async function getAgency(viewer: Viewer) {
   const [row] = await db.select().from(agencies).where(eq(agencies.id, viewer.agencyId));
@@ -70,15 +71,16 @@ export async function createClientUser(viewer: Viewer, clientId: string, input: 
   return { userId: user!.id, token: await createInvite(user!.id) };
 }
 
-/** People who can log in to a client's portal. */
+/** People who can log in to a client's portal. `shared` marks a login whose home is another client. */
 export async function listClientUsers(viewer: Viewer, clientId: string) {
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
-  return db
-    .select({ id: users.id, name: users.name, email: users.email, createdAt: users.createdAt })
+  const rows = await db
+    .select({ id: users.id, name: users.name, email: users.email, createdAt: users.createdAt, home: users.clientId })
     .from(users)
-    .where(and(eq(users.clientId, id), eq(users.agencyId, viewer.agencyId), eq(users.status, "active")))
+    .where(and(belongsToClient(id), eq(users.agencyId, viewer.agencyId), eq(users.status, "active")))
     .orderBy(asc(users.createdAt));
+  return rows.map(({ home, ...u }) => ({ ...u, shared: home !== id }));
 }
 
 export async function createClient(viewer: Viewer, input: { name: string; websiteUrl?: string; planName?: string }) {
@@ -155,9 +157,13 @@ export async function createPasswordResetLink(viewer: Viewer, userId: string) {
   return createInvite(user.id);
 }
 
-/** Remove someone's access to the portal. Their messages and requests stay. */
-export async function removeClientUser(viewer: Viewer, userId: string) {
+/**
+ * Remove someone's access to the portal. Their messages and requests stay.
+ * With clientId, on a client that is not the login's home, only that extra company is taken away.
+ */
+export async function removeClientUser(viewer: Viewer, userId: string, clientId?: string) {
   const user = await loadClientUser(viewer, userId);
+  if (clientId && (await revokeClientAccess(viewer, clientId, user.id))) return;
   await db.delete(users).where(eq(users.id, user.id));
 }
 

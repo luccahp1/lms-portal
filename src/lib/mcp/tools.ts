@@ -2,6 +2,7 @@ import { z } from "zod";
 import { requestStatus, invoiceStatus } from "@/db/schema";
 import { assertAdmin, type Viewer } from "@/lib/data/viewer";
 import * as clientsData from "@/lib/data/clients";
+import * as companiesData from "@/lib/data/companies";
 import * as dashboardSso from "@/lib/data/dashboard-sso";
 import * as settledData from "@/lib/data/settled";
 import * as requestsData from "@/lib/data/requests";
@@ -208,13 +209,23 @@ export const tools: Tool[] = [
   }),
   tool({
     name: "remove_client_user",
-    description: "Take away a client user's portal access. Their messages and requests stay.",
-    input: z.object({ userId: uuid }),
+    description:
+      "Take away a client user's portal access. Their messages and requests stay. With clientId, when that client is an extra company for the login (share_client_login), only that company is taken away and the login stays.",
+    input: z.object({ userId: uuid, clientId: uuid.optional() }),
     destructive: true,
-    run: async (viewer, { userId }) => {
-      await clientsData.removeClientUser(viewer, userId);
-      return { removed: userId };
+    run: async (viewer, { userId, clientId }) => {
+      await clientsData.removeClientUser(viewer, userId, clientId);
+      return { removed: userId, ...(clientId && { fromClient: clientId }) };
     },
+  }),
+  tool({
+    name: "share_client_login",
+    description:
+      "Let an existing client login (same owner) also open another client. No new login or link: they switch companies from the top right of the portal. Their first client stays the one they land on. Give userId or email.",
+    input: z
+      .object({ clientId: uuid, userId: uuid.optional(), email: z.string().trim().email().max(320).optional() })
+      .refine((v) => !!v.userId !== !!v.email, "Give exactly one of userId or email"),
+    run: (viewer, { clientId, ...who }) => companiesData.grantClientAccess(viewer, clientId, who),
   }),
 
   // ---- Sign-ups ----

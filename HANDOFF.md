@@ -1,5 +1,15 @@
 # Handoff
 
+## 2026-12-15: one login, more than one company
+
+Renato owns Maple Rental and London Transport Solutions. His one login (office@maplerental.ca)
+now opens both: the account chip top right is a company menu. Maple stays the company he lands on.
+`client_access` table and `sessions.active_client_id` (migration 0020); details in
+docs/multiple-companies.md. Admin: client Settings, "Same owner as another client". MCP:
+`share_client_login`, and `remove_client_user` takes `clientId` to take away just one company.
+Pre-existing, not from this: `tests/emails.test.ts` "autopay: the billing email and the reminder
+say it's paid automatically" fails on main too (date dependent, needs a look).
+
 ## 2026-12-15: late fees can be turned off per client
 
 `clients.late_fees` (migration 0019, default true). LMS Dash sends it with `sync_payments`

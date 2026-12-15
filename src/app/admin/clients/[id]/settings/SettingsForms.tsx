@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createClientUserAction, setInvoicingAction, setStatsSourceAction } from "@/app/actions";
+import { createClientUserAction, grantClientAccessAction, setInvoicingAction, setStatsSourceAction } from "@/app/actions";
 import { Button, Field, FormError, Input } from "@/components/ui";
 import { CopyLink } from "@/components/CopyLink";
 
@@ -51,6 +51,25 @@ export function AddLoginForm({ clientId }: { clientId: string }) {
         </Field>
         <Button type="submit" disabled={pending}>
           Add login
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Give a login that already exists (another client's owner) this client too. */
+export function ShareLoginForm({ clientId }: { clientId: string }) {
+  const [state, action, pending] = useActionState(grantClientAccessAction, undefined);
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="clientId" value={clientId} />
+      <FormError message={state?.error} />
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        <Field label="Email they already log in with">
+          <Input name="email" type="email" required maxLength={320} />
+        </Field>
+        <Button type="submit" disabled={pending}>
+          Add this company
         </Button>
       </div>
     </form>
