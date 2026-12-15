@@ -635,7 +635,7 @@ export const tools: Tool[] = [
   tool({
     name: "upsert_invoice",
     description:
-      "Create or update an invoice by its number (LMS Dash uses this to keep the portal in step). Drafts are hidden from the client; only 'sent' counts toward the balance they owe, less paidCents (the part already paid). Amounts are in cents.",
+      "Create or update an invoice by its number (LMS Dash uses this to keep the portal in step). Drafts are hidden from the client; only 'sent' counts toward the balance they owe, less paidCents (the part already paid). Amounts are in cents. Invoices come from LMS Dash: change one there, not here, or Dash's next resync (every 10 minutes) puts its own copy back.",
     input: z.object({
       clientId,
       number: z.string().trim().min(1).max(50),
