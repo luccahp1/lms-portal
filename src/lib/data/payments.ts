@@ -28,7 +28,7 @@ export async function listPayments(viewer: Viewer, clientId?: string) {
 export async function syncPayments(
   viewer: Viewer,
   clientId: string,
-  account: { monthlyCents: number | null; creditCents: number },
+  account: { monthlyCents: number | null; creditCents: number; lateFees?: boolean },
   list: PaymentInput[],
 ) {
   assertAdmin(viewer);

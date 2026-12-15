@@ -60,7 +60,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const thanks = returned ? RETURNED[returned] : setUp ? AUTOPAY_RETURNED[setUp] : undefined;
   const now = today();
   const b = balance(invoices, now, client.creditCents);
-  const late = lateFees(b.open, now);
+  const late = client.lateFees ? lateFees(b.open, now) : { cents: 0, perMonthCents: 0 };
   const monthly = nextMonthly(now);
   const last = payments[0];
 

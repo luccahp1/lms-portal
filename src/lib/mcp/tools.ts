@@ -659,11 +659,12 @@ export const tools: Tool[] = [
   tool({
     name: "sync_payments",
     description:
-      "Replace a client's payments with this set (LMS Dash uses this; payments not listed are removed). Each new payment shows the client a 'Payment received' notice until they dismiss it. Also sets their monthly amount (null: no monthly services) and credit (paid beyond what is owed). Amounts are in cents; ref is the payment's id in LMS Dash, or the Stripe payment intent (pi_...) for a payment made online in the portal, which marks that online payment recorded.",
+      "Replace a client's payments with this set (LMS Dash uses this; payments not listed are removed). Each new payment shows the client a 'Payment received' notice until they dismiss it. Also sets their monthly amount (null: no monthly services), credit (paid beyond what is owed) and whether their Billing page shows the late-fee notice (lateFees). Amounts are in cents; ref is the payment's id in LMS Dash, or the Stripe payment intent (pi_...) for a payment made online in the portal, which marks that online payment recorded.",
     input: z.object({
       clientId,
       monthlyCents: z.number().int().min(0).nullable(),
       creditCents: z.number().int().min(0).default(0),
+      lateFees: z.boolean().optional().describe("false: never show this client a late fee. Left out: unchanged"),
       payments: z
         .array(
           z.object({
@@ -675,8 +676,8 @@ export const tools: Tool[] = [
         )
         .max(2000),
     }),
-    run: async (viewer, { clientId, monthlyCents, creditCents, payments }) => ({
-      payments: (await paymentsData.syncPayments(viewer, clientId, { monthlyCents, creditCents }, payments)).length,
+    run: async (viewer, { clientId, monthlyCents, creditCents, lateFees, payments }) => ({
+      payments: (await paymentsData.syncPayments(viewer, clientId, { monthlyCents, creditCents, lateFees }, payments)).length,
     }),
   }),
   tool({

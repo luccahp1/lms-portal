@@ -1,0 +1,1 @@
+ALTER TABLE "clients" ADD COLUMN "late_fees" boolean DEFAULT true NOT NULL;

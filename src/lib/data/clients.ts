@@ -22,6 +22,7 @@ const clientColumns = {
   planName: clients.planName,
   monthlyCents: clients.monthlyCents,
   creditCents: clients.creditCents,
+  lateFees: clients.lateFees,
   statsUrl: clients.statsUrl,
   reviewUrl: clients.reviewUrl,
   stage: clients.stage,

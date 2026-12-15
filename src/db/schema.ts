@@ -56,6 +56,9 @@ export const clients = pgTable(
     monthlyCents: integer("monthly_cents"),
     // Paid beyond what is owed, kept for the next invoice (also from sync_payments).
     creditCents: integer("credit_cents").notNull().default(0),
+    // Whether their Billing page shows the late-fee notice (2% a month after 30 days). Set by
+    // LMS Dash with sync_payments; off for clients we've agreed not to charge it.
+    lateFees: boolean("late_fees").notNull().default(true),
     // The client's own site answers GET <statsUrl>?from=&to= with anonymous visit counts
     // (see docs/analytics.md). The token is a secret: never send it to a client page.
     statsUrl: text("stats_url"),

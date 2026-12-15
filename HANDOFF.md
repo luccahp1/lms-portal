@@ -1,5 +1,12 @@
 # Handoff
 
+## 2026-12-15: late fees can be turned off per client
+
+`clients.late_fees` (migration 0019, default true). LMS Dash sends it with `sync_payments`
+(`lateFees`, optional: left out keeps it as is). Off hides the "more than 30 days past due,
+interest of 2% a month" notice on the client's Billing page; overdue amounts still show, and the
+general FAQ wording (the agreement's terms) is unchanged. Off for Maple Rental.
+
 ## 2026-12-14: "custom" design pick
 
 `save_intake` (team only) accepts `templateSlug: "custom"`: a site we built for the client instead
