@@ -7,6 +7,10 @@ now opens both: the account chip top right is a company menu. Maple stays the co
 `client_access` table and `sessions.active_client_id` (migration 0020); details in
 docs/multiple-companies.md. Admin: client Settings, "Same owner as another client". MCP:
 `share_client_login`, and `remove_client_user` takes `clientId` to take away just one company.
+**Deployed 2026-12-15 21:33** (be1e378, also brought 0019 late fees up). Backups
+`/srv/backups/lms-portal/*.20261215-213117.pre-companies`. Renato's login has LTS (one
+`client_access` row). `clients.late_fees` came up as true for everyone: Maple goes off on Dash's next
+`sync_payments`. Reconnect the `lms-portal` MCP (`/mcp`) to see `share_client_login`.
 Pre-existing, not from this: `tests/emails.test.ts` "autopay: the billing email and the reminder
 say it's paid automatically" fails on main too (date dependent, needs a look).
 
