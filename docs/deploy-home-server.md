@@ -240,7 +240,8 @@ public hostname, DB, backup coverage).
 ## Updating later
 
 ```bash
-cd /srv/apps/lms-portal/src && git pull && npm ci && npm run build && npm run db:migrate
+# build and migrate both need the production env (the build fails with "DATABASE_URL is not set" otherwise)
+cd /srv/apps/lms-portal/src && git pull && set -a && . ../.env && set +a && npm ci && npm run build && npm run db:migrate
 rm -rf ../current && cp -r .next/standalone ../current && cp -r .next/static ../current/.next/static && cp -r public ../current/public
 S systemctl restart lms-portal
 ```
