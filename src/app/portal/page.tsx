@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireClient } from "@/lib/auth/session";
 import { getAgency, getClient } from "@/lib/data/clients";
 import { getIntake } from "@/lib/data/intake";
-import { designName } from "@/lib/templates";
+import { CUSTOM_DESIGN, designName } from "@/lib/templates";
 import { ProjectTracker, showProjectTracker } from "@/components/features/ProjectTracker";
 import { getLatestNote, listWorkLog } from "@/lib/data/updates";
 import { listRequests } from "@/lib/data/requests";
@@ -143,6 +143,7 @@ export default async function PortalOverview() {
           <ProjectTracker
             stage={client.stage}
             templateName={designName(intake.templateSlug)}
+            customDesign={intake.templateSlug === CUSTOM_DESIGN.slug}
             answersSent={Boolean(intake.submittedAt)}
             openTodos={openTodos.length}
             hasSite={hasSite}

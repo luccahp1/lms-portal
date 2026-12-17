@@ -61,6 +61,7 @@ const paths = {
       <path d="M12 21a2.5 2.5 0 0 1 0-5h1.5a2 2 0 0 0 2-2" />
     </>
   ),
+  project: <path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8 11h8M8 15h8M8 19h5" />,
   logout: <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10" />,
   invoicing: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 11.5l2 2 4-4" />,
   lock: <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" />,

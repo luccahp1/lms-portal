@@ -63,6 +63,7 @@ export default async function PortalLayout({ children }: { children: React.React
       }
       nav={[
         { href: "/portal", label: "Overview", icon: "home", exact: true },
+        { href: "/portal/project", label: "Your project", icon: "project" },
         { href: "/portal/todos", label: "To-dos", icon: "todos", badge: todoCount },
         { href: "/portal/reports", label: "Monthly reports", icon: "reports" },
         { href: "/portal/rankings", label: "Rankings", icon: "rankings" },

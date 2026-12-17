@@ -27,22 +27,26 @@ type Props = {
   doneHref?: string;
   /** Look only (an admin previewing as the client). */
   readOnly?: boolean;
+  /** We are building this client a site of their own: no gallery, so a click can't swap it for a template. */
+  customDesign?: boolean;
 };
 
 const field = "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-ink placeholder:text-muted/70";
 
-export function IntakeFlow({ templates, query, businessName, contactName, initial, pick, save, claim, doneHref, readOnly }: Props) {
+export function IntakeFlow({ templates, query, businessName, contactName, initial, pick, save, claim, doneHref, readOnly, customDesign }: Props) {
   const [slug, setSlug] = useState(initial.templateSlug);
   const [note, setNote] = useState(initial.templateNote);
   const [answers, setAnswers] = useState<Record<string, string>>(initial.answers);
   const [submitted, setSubmitted] = useState(initial.submitted);
-  const [step, setStep] = useState<1 | 2 | 3>(!initial.templateSlug ? 1 : !initial.submitted ? 2 : 3);
+  // Back after sending: the start link goes on to the login step, the portal opens the answers to change.
+  const [step, setStep] = useState<1 | 2 | 3>(!initial.templateSlug ? 1 : !initial.submitted || !claim ? 2 : 3);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState("");
   const dirty = useRef(false);
   const steps = claim ? ["Pick a design", "About your business", "Your login"] : ["Pick a design", "About your business", "Next"];
   const chosen = templates.find((t) => t.slug === slug);
+  const designLabel = customDesign ? "built for you" : chosen?.name;
 
   async function run(job: () => Promise<IntakeResult>, then?: () => void) {
     if (readOnly) return then?.();
@@ -106,7 +110,22 @@ export function IntakeFlow({ templates, query, businessName, contactName, initia
         </p>
       )}
 
-      {step === 1 && (
+      {step === 1 && customDesign && (
+        <section className="k-card k-card--still flex flex-col gap-3">
+          <h2 className="font-display text-2xl font-bold">We are designing {businessName}&apos;s site from scratch</h2>
+          <p className="text-ink-2">
+            No template to pick: this one is built for you. Once there is a first version you can open it from your portal and point at anything you
+            want changed.
+          </p>
+          <div className="flex justify-end">
+            <button type="button" className="k-btn k-btn--pri" onClick={() => setStep(2)}>
+              Continue
+            </button>
+          </div>
+        </section>
+      )}
+
+      {step === 1 && !customDesign && (
         <section className="flex flex-col gap-5">
           <div>
             <h2 className="font-display text-2xl font-bold">Which of these feels most like {businessName}?</h2>
@@ -200,7 +219,7 @@ export function IntakeFlow({ templates, query, businessName, contactName, initia
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <button type="button" className="k-btn" onClick={() => setStep(1)}>
-              Back to designs
+              {customDesign ? "Back" : "Back to designs"}
             </button>
             <button type="submit" className="k-btn k-btn--pri" disabled={busy || readOnly}>
               {submitted ? "Save changes" : "Send to London Marketing Solutions"}
@@ -215,12 +234,16 @@ export function IntakeFlow({ templates, query, businessName, contactName, initia
         <section className="k-card k-card--still flex flex-col gap-3">
           <h2 className="font-display text-2xl font-bold">That is everything we need for now</h2>
           <p className="text-ink-2">
-            We have your design ({chosen?.name}) and your answers. Want to be more exact? Open the design and point at anything you would change.
+            {customDesign
+              ? "We have your answers. You can come back and change them any time from Your project."
+              : `We have your design (${designLabel}) and your answers. Want to be more exact? Open the design and point at anything you would change.`}
           </p>
           <div className="flex flex-wrap gap-2">
-            <a className="k-btn k-btn--pri" href="/review?source=template">
-              Mark up my design
-            </a>
+            {!customDesign && (
+              <a className="k-btn k-btn--pri" href="/review?source=template">
+                Mark up my design
+              </a>
+            )}
             <a className="k-btn" href={doneHref ?? "/portal"}>
               Back to my portal
             </a>

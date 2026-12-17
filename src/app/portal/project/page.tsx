@@ -1,7 +1,7 @@
 import { requireClient } from "@/lib/auth/session";
 import { getClient } from "@/lib/data/clients";
 import { getIntake } from "@/lib/data/intake";
-import { fillQuery, TEMPLATES } from "@/lib/templates";
+import { CUSTOM_DESIGN, fillQuery, TEMPLATES } from "@/lib/templates";
 import { PageHeader } from "@/components/ui";
 import { IntakeFlow } from "@/components/features/IntakeFlow";
 import { saveIntakeAnswersAction, saveIntakePickAction } from "@/app/actions";
@@ -16,6 +16,7 @@ export default async function ProjectPage() {
     <>
       <PageHeader title="Your project" subtitle="The design you picked and what you told us about your business. Change either any time." />
       <IntakeFlow
+        customDesign={intake.templateSlug === CUSTOM_DESIGN.slug}
         templates={TEMPLATES.map(({ slug, name, fits, blurb }) => ({ slug, name, fits, blurb }))}
         query={fillQuery({ business: client.name, phone: intake.answers.phone })}
         businessName={client.name}

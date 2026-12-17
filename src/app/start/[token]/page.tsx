@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { IntakeFlow } from "@/components/features/IntakeFlow";
 import { loadStart } from "@/lib/data/intake";
-import { fillQuery, TEMPLATES } from "@/lib/templates";
+import { CUSTOM_DESIGN, fillQuery, TEMPLATES } from "@/lib/templates";
 import { claimStartAction, pickTemplateAction, saveAnswersAction } from "./actions";
 
 export const metadata = { title: "Get started", robots: { index: false, follow: false } };
@@ -68,6 +68,7 @@ export default async function StartPage({ params }: { params: Promise<{ token: s
         </div>
       </header>
       <IntakeFlow
+        customDesign={start.intake.templateSlug === CUSTOM_DESIGN.slug}
         templates={TEMPLATES.map(({ slug, name, fits, blurb }) => ({ slug, name, fits, blurb }))}
         query={fillQuery(fill)}
         businessName={start.clientName}

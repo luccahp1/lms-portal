@@ -8,6 +8,8 @@ import { KitCard } from "@/components/kit";
 type Props = {
   stage: string;
   templateName: string | null;
+  /** A site built for them, not one of the ten: there is no template design to mark up. */
+  customDesign: boolean;
   answersSent: boolean;
   openTodos: number;
   /** There is a version of the site to look at. */
@@ -20,14 +22,15 @@ export function showProjectTracker(stage: string) {
   return BUILDING.includes(stage);
 }
 
-export function ProjectTracker({ stage, templateName, answersSent, openTodos, hasSite }: Props) {
+export function ProjectTracker({ stage, templateName, customDesign, answersSent, openTodos, hasSite }: Props) {
   const reviewing = stage === "review";
   const steps = [
-    { label: "Pick a design", done: Boolean(templateName), note: templateName ?? "" },
-    { label: "Tell us about your business", done: answersSent, note: "" },
-    { label: "We build your site", done: reviewing, note: stage === "build" ? "under way" : "" },
-    { label: "You look it over", done: false, note: "" },
-    { label: "Live", done: false, note: "" },
+    // The first two open "Your project", where both can be changed any time.
+    { label: "Pick a design", done: Boolean(templateName), note: templateName ?? "", href: "/portal/project" },
+    { label: "Tell us about your business", done: answersSent, note: answersSent ? "change any time" : "", href: "/portal/project" },
+    { label: "We build your site", done: reviewing, note: stage === "build" ? "under way" : "", href: "" },
+    { label: "You look it over", done: false, note: "", href: "" },
+    { label: "Live", done: false, note: "", href: "" },
   ];
   const current = steps.findIndex((s) => !s.done);
 
@@ -52,7 +55,13 @@ export function ProjectTracker({ stage, templateName, answersSent, openTodos, ha
               {s.done ? "✓" : i + 1}
             </span>
             <span className="flex min-w-0 flex-col leading-snug">
-              <span className="font-semibold">{s.label}</span>
+              {s.href ? (
+                <Link className="font-semibold underline-offset-2 hover:underline" href={s.href}>
+                  {s.label}
+                </Link>
+              ) : (
+                <span className="font-semibold">{s.label}</span>
+              )}
               {s.note && <span className="truncate text-xs text-muted">{s.note}</span>}
             </span>
           </li>
@@ -61,7 +70,7 @@ export function ProjectTracker({ stage, templateName, answersSent, openTodos, ha
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-ink-2">{next.text}</p>
         <div className="flex flex-wrap gap-2">
-          {templateName && current > 1 && !reviewing && (
+          {templateName && !customDesign && current > 1 && !reviewing && (
             <Link className="k-btn" href="/review?source=template">
               Mark up my design
             </Link>

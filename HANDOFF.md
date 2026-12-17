@@ -1,5 +1,17 @@
 # Handoff
 
+## 2026-12-17: clients can find their intake answers again (not deployed)
+
+"Your project" (`/portal/project`, the design pick and the about-your-business answers) is now in
+the portal sidebar for every client, and the first two steps on the Overview's project card link to
+it. Before this the only way in was the card's button while those steps were open, so a client who
+had sent their answers, or whose site was live, had no way back to change them. A signed-in client
+who has sent answers now lands on the answers, not the "that is everything" card. A client whose
+pick is `custom` no longer sees the ten-template gallery on the start link or in the portal (a click
+there would have swapped the custom build for a template); they get a short "built for you" note,
+and the card's "Mark up my design" link is hidden for them. The `emails.test.ts` autopay test still
+fails on main, unrelated.
+
 ## 2026-12-15: one login, more than one company
 
 Renato owns Maple Rental and London Transport Solutions. His one login (office@maplerental.ca)
