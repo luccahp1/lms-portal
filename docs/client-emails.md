@@ -77,6 +77,16 @@ a per-agency `report_copy` row read by the page, editor fields for each heading 
 intro, and a preview that renders the real page (renderEmail can't draw it). About a day of work;
 waiting on Lucca's call.
 
+## Estimates and invoices sent from LMS Dash
+
+The **Send** button on a Dash estimate or invoice drafts an email, lets the person edit To, CC,
+subject and message, then calls MCP `send_document_email` with those words and the PDF. The portal
+sends it from hello@ through the same SMTP login, as a plain letter (no LMS template around it) with
+the PDF attached (`src/lib/data/document-emails.ts`). It is a person's send, not a scheduled one, so
+the Automations switches and `CLIENT_EMAILS=off` don't apply, and nothing is written to `email_sends`:
+Dash logs it in its activity feed and marks the document sent. Admin tokens only; the attachment must
+be a PDF under 8 MB. Tests: `tests/document-emails.test.ts`.
+
 ## Who sends: the portal, not LMS Dash
 
 LMS Dash owns invoices and payments and pushes them here, so it might look like Dash should send

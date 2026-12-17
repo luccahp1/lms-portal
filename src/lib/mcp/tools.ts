@@ -13,6 +13,7 @@ import * as monthlyReportsData from "@/lib/data/monthly-reports";
 import * as emailsData from "@/lib/data/emails";
 import * as automationsData from "@/lib/data/automations";
 import * as automationAdmin from "@/lib/data/automation-admin";
+import * as documentEmails from "@/lib/data/document-emails";
 import * as invoicesData from "@/lib/data/invoices";
 import * as paymentsData from "@/lib/data/payments";
 import * as onlinePayData from "@/lib/data/online-pay";
@@ -398,6 +399,22 @@ export const tools: Tool[] = [
     description: "Save a client email as a draft in hello@'s Gmail (addressed to hello@), with the given unsaved fields or the saved words. Sends nothing, records nothing.",
     input: z.object({ kind: templateKind, fields: z.record(z.string(), z.string().max(20_000)).optional(), clientId: clientId.optional() }),
     run: (viewer, { kind, fields, clientId }) => automationAdmin.saveTemplateDraft(viewer, kind, { fields, clientId }),
+  }),
+  tool({
+    name: "send_document_email",
+    description:
+      "Email an estimate or invoice PDF from hello@londonmarketingsolutions.ca, word for word as given. LMS Dash's Send button calls this after a person approved the preview; don't call it yourself unless Lucca approved the exact wording and recipients.",
+    input: z.object({
+      to: z.array(z.string().trim().email()).min(1).max(10),
+      cc: z.array(z.string().trim().email()).max(10).optional(),
+      subject: z.string().trim().min(1).max(200),
+      message: z.string().trim().min(1).max(20_000),
+      attachment: z.object({
+        filename: z.string().trim().regex(/^[^\\/:*?"<>|\r\n]{1,120}\.pdf$/i, "A .pdf file name"),
+        contentBase64: z.string().min(8),
+      }),
+    }),
+    run: (viewer, mail) => documentEmails.sendDocumentEmail(viewer, mail),
   }),
   tool({
     name: "set_client_update_emails",

@@ -5,7 +5,8 @@ import nodemailer, { type Transporter } from "nodemailer";
 // Google signs the message for the domain. Tests and local checks point SMTP_HOST at a local catcher
 // (scripts/mail-catcher.ts) instead. With no SMTP_HOST set nothing is sent.
 
-export type Mail = { to: string[]; subject: string; html: string; text: string };
+export type Attachment = { filename: string; content: Buffer; contentType?: string };
+export type Mail = { to: string[]; cc?: string[]; subject: string; html: string; text: string; attachments?: Attachment[] };
 
 export const DEFAULT_FROM = "London Marketing Solutions <hello@londonmarketingsolutions.ca>";
 
@@ -56,9 +57,11 @@ export async function sendMail(mail: Mail): Promise<void> {
     from: cfg.from,
     replyTo: cfg.replyTo,
     to: mail.to,
+    cc: mail.cc?.length ? mail.cc : undefined,
     subject: mail.subject,
     html: mail.html,
     text: mail.text,
+    attachments: mail.attachments,
   });
 }
 
