@@ -1,7 +1,7 @@
 # Handoff
 
 
-## 2026-12-17: formatted document emails and signatures (not deployed)
+## 2026-12-17: formatted document emails and signatures (deployed 0a5f1bf, 19:58 UTC; backups *.20261217-195707.pre-sig)
 
 `send_document_email` takes optional `html` (Dash's editor: font, size, bold, italic, underline,
 checked by parseRich) and `signature` ({name, role, phone}, drawn by layout.ts signatureHtml).
