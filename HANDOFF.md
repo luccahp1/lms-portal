@@ -11,7 +11,7 @@ with the CC, the edited text and the PDF. Needs a deploy (with lms-dash) before 
 - Already failing on main before this change: tests/emails.test.ts "autopay: the billing email and
   the reminder say it's paid automatically" (the 2026-12-13 reminder never goes). Not looked into.
 
-## 2026-12-17: clients can find their intake answers again (not deployed)
+## 2026-12-17: clients can find their intake answers again (deployed 38bceb0, 19:05 UTC; f59fa06 after it is not deployed)
 
 "Your project" (`/portal/project`, the design pick and the about-your-business answers) is now in
 the portal sidebar for every client, and the first two steps on the Overview's project card link to
