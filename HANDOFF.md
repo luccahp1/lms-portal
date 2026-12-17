@@ -1,13 +1,15 @@
 # Handoff
 
 
-## 2026-12-17: send estimates and invoices from Dash (not deployed)
+## 2026-12-17: send estimates and invoices from Dash (deployed f0def70, 19:24 UTC)
 
 New MCP tool `send_document_email` (src/lib/data/document-emails.ts): LMS Dash's Send button hands it
 the approved To/CC/subject/message and the PDF, and it goes out from hello@ over the existing Gmail
 SMTP login. `sendMail` now takes `cc` and `attachments`. docs/client-emails.md has the details.
 Checked end to end on a local copy (portal dev + mail catcher + Dash): the email arrived from hello@
-with the CC, the edited text and the PDF. Needs a deploy (with lms-dash) before the button works live.
+with the CC, the edited text and the PDF. Deployed with lms-dash 8896ad0. Backups
+`/srv/backups/lms-portal/*.20261217-192345.pre-send`. Live check from the Dash server: a call with a
+non-PDF attachment came back "The attachment is not a PDF." (tool reachable, nothing sent).
 - Already failing on main before this change: tests/emails.test.ts "autopay: the billing email and
   the reminder say it's paid automatically" (the 2026-12-13 reminder never goes). Not looked into.
 
