@@ -403,12 +403,17 @@ export const tools: Tool[] = [
   tool({
     name: "send_document_email",
     description:
-      "Email an estimate or invoice PDF from hello@londonmarketingsolutions.ca, word for word as given. LMS Dash's Send button calls this after a person approved the preview; don't call it yourself unless Lucca approved the exact wording and recipients.",
+      "Email an estimate or invoice PDF from hello@londonmarketingsolutions.ca, word for word as given, with the sender's signature. LMS Dash's Send button calls this after a person approved the preview; don't call it yourself unless Lucca approved the exact wording and recipients.",
     input: z.object({
       to: z.array(z.string().trim().email()).min(1).max(10),
       cc: z.array(z.string().trim().email()).max(10).optional(),
       subject: z.string().trim().min(1).max(200),
-      message: z.string().trim().min(1).max(20_000),
+      message: z.string().trim().min(1).max(20_000).describe("Plain text; the email itself when html is missing"),
+      html: z.string().max(100_000).optional().describe("The message as formatted in Dash's editor; checked like edited email wording"),
+      signature: z
+        .object({ name: z.string().trim().min(1).max(80), role: z.string().trim().max(80).optional(), phone: z.string().trim().max(30).optional() })
+        .optional()
+        .describe("The sender's signature, drawn under the message"),
       attachment: z.object({
         filename: z.string().trim().regex(/^[^\\/:*?"<>|\r\n]{1,120}\.pdf$/i, "A .pdf file name"),
         contentBase64: z.string().min(8),

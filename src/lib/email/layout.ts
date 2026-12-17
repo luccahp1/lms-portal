@@ -3,7 +3,7 @@
 // Tables and inline styles only, since mail apps ignore most CSS. Every email also has a plain text
 // part built from the same blocks. Wording edited in LMS Dash arrives as `rich` blocks (rich.ts),
 // drawn here with the same inline styles as the built-in ones.
-import { escHtml, richText, type Inline, type RichBlock } from "./rich";
+import { escHtml, richText, spanStyle, type Inline, type RichBlock } from "./rich";
 
 export type Block =
   | { rich: RichBlock[]; small?: boolean }
@@ -59,15 +59,14 @@ function inlineHtml(k: Inline[]): string {
       if (n.tag === "a") return `<a href="${esc(n.href)}" style="color:${FOREST_DEEP};text-decoration:underline">${inlineHtml(n.kids)}</a>`;
       if (n.tag === "strong") return `<strong style="font-weight:700">${inlineHtml(n.kids)}</strong>`;
       if (n.tag === "span") {
-        const st = [n.color ? `color:${n.color}` : "", n.size ? `font-size:${n.size}px;line-height:1.35` : ""].filter(Boolean).join(";");
-        return `<span style="${st}">${inlineHtml(n.kids)}</span>`;
+        return `<span style="${spanStyle(n, true)}">${inlineHtml(n.kids)}</span>`;
       }
       return `<${n.tag}>${inlineHtml(n.kids)}</${n.tag}>`;
     })
     .join("");
 }
 
-function richHtml(blocks: RichBlock[], small = false): string {
+export function richHtml(blocks: RichBlock[], small = false): string {
   return blocks
     .map((b) => {
       if (b.t === "ul") return listHtml(b.items.map(inlineHtml), small ? "13px/1.55" : "15px/1.6");
@@ -108,6 +107,26 @@ function blockText(b: Block): string {
   if ("list" in b) return b.list.map((t) => `+ ${t}`).join("\n");
   if ("rows" in b) return b.rows.map((r) => `${r.label}${r.sub ? ` (${r.sub})` : ""}: ${r.value}`).join("\n");
   return `${b.button.label}: ${b.button.href}`;
+}
+
+/** A person's email signature (an estimate or invoice sent from LMS Dash): the jay on the dark
+ *  band, their name and role, then their direct line, hello@ and the site. */
+export type Signature = { name: string; role?: string; phone?: string };
+
+export function signatureHtml(s: Signature): string {
+  const tel = s.phone ? `<a href="tel:+1${s.phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")}" style="color:${INK};text-decoration:none">${esc(s.phone)}</a> · ` : "";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;border-top:1px solid ${LINE}"><tr>
+<td valign="top" style="padding:16px 14px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:${BAND};padding:9px;border-bottom:3px solid ${FOREST}"><img src="${SITE}/assets/img/mark-on-dark-104.png" width="34" height="35" alt="London Marketing Solutions" style="display:block;border:0"></td></tr></table></td>
+<td valign="top" style="padding:16px 0 0;font:400 13px/1.55 ${SANS};color:${INK2}">
+<span style="font:800 16px/1.3 ${HEAD};letter-spacing:-.01em;color:${INK}">${esc(s.name)}</span><br>
+${s.role ? `${esc(s.role)}, ` : ""}<span style="color:${FOREST_DEEP};font-weight:600">London Marketing Solutions</span><br>
+${tel}<a href="mailto:hello@londonmarketingsolutions.ca" style="color:${INK};text-decoration:none">hello@londonmarketingsolutions.ca</a><br>
+<a href="${SITE}" style="color:${FOREST_DEEP}">londonmarketingsolutions.ca</a>
+</td></tr></table>`;
+}
+
+export function signatureText(s: Signature): string {
+  return [s.name, `${s.role ? `${s.role}, ` : ""}London Marketing Solutions`, [s.phone, "hello@londonmarketingsolutions.ca"].filter(Boolean).join(" · "), "londonmarketingsolutions.ca"].join("\n");
 }
 
 const SIGN_OFF = ["Lucca and Evan", "London Marketing Solutions", "226 378 5926 · hello@londonmarketingsolutions.ca"];

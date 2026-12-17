@@ -87,6 +87,11 @@ the Automations switches and `CLIENT_EMAILS=off` don't apply, and nothing is wri
 Dash logs it in its activity feed and marks the document sent. Admin tokens only; the attachment must
 be a PDF under 8 MB. Tests: `tests/document-emails.test.ts`.
 
+The message can come formatted (`html`, from Dash's editor: font, size, bold, italic, underline). It
+goes through `parseRich` like edited email wording, so only what `rich.ts` knows survives; fonts are
+limited to `FONTS` (mail-safe families). `signature` ({name, role, phone}) is drawn under it by
+`layout.ts` `signatureHtml` / `signatureText`.
+
 ## Who sends: the portal, not LMS Dash
 
 LMS Dash owns invoices and payments and pushes them here, so it might look like Dash should send

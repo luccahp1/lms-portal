@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { callTool } from "@/lib/mcp/protocol";
-import { letterHtml } from "@/lib/data/document-emails";
+import { letter, letterHtml } from "@/lib/data/document-emails";
+import { sanitizeRich } from "@/lib/email/rich";
 import { startCatcher } from "../scripts/mail-catcher";
 import { makeAgency, resetDb } from "./helpers";
 
@@ -58,6 +59,30 @@ describe("send_document_email", () => {
     expect(JSON.stringify(await callTool(admin, "send_document_email", mail({ attachment: { filename: "x.pdf", contentBase64: notPdf } })))).toContain("not a PDF");
     expect(JSON.stringify(await callTool(admin, "send_document_email", mail({ to: ["nope"] })))).toMatch(/isError|email/i);
     expect(catcher.messages).toHaveLength(0);
+  });
+
+  it("sends the formatted message with the sender's signature", async () => {
+    const { admin } = await makeAgency();
+    const html = '<p>Hi <b>Renato</b>,</p><p><font face="Georgia">Attached</font> is <i>estimate</i> <u>LMS-0007</u>.</p>';
+    const out = (await callTool(admin, "send_document_email", mail({ html, signature: { name: "Lucca Prada", role: "Co-founder", phone: "226 386 6570" } }))) as { isError?: boolean };
+    expect(out.isError).toBeFalsy();
+    const got = catcher.messages[0]!;
+    expect(got.text).toContain("Attached is estimate LMS-0007.");
+    expect(got.text.replace(/\r\n/g, "\n")).toContain("Lucca Prada\nCo-founder, London Marketing Solutions\n226 386 6570 · hello@londonmarketingsolutions.ca");
+    expect(got.html).toContain("<strong");
+    expect(got.html).toContain("font-family:Georgia, 'Times New Roman', serif");
+    expect(got.html).toContain("Lucca Prada");
+    expect(got.html).toContain('href="tel:+12263866570"');
+  });
+
+  it("keeps only the fonts on the list and drops anything unsafe", () => {
+    expect(sanitizeRich('<p><span style="font-family: &quot;Courier New&quot;, monospace">x</span></p>')).toContain("font-family:'Courier New', Courier, monospace");
+    expect(sanitizeRich('<p><font face="Comic Sans MS">x</font></p>')).toBe("<p>x</p>");
+    expect(sanitizeRich('<p><span style="font-family: x;background:url(javascript:1)">x</span><script>alert(1)</script></p>')).toBe("<p>x</p>");
+    const { html, text } = letter({ message: "plain", html: '<p><img src=x onerror=alert(1)>Hi</p>' });
+    expect(html).not.toMatch(/img|onerror/);
+    expect(text).toBe("Hi");
+    expect(() => letter({ message: "plain", html: "<p> </p>" })).toThrow(/empty/);
   });
 
   it("keeps paragraphs and line breaks and escapes the rest", () => {

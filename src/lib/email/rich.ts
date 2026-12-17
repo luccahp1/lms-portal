@@ -1,7 +1,7 @@
 // Edited email wording (docs/client-emails.md, "Editing the wording"). LMS Dash's Automations
 // editor sends HTML from a contenteditable box; nothing from it reaches an email unchecked. It is
 // parsed into a small tree that only knows what the editor can make (paragraphs, two heading sizes,
-// bullet lists, bold, italic, underline, links, text colour and size, alignment), serialized back
+// bullet lists, bold, italic, underline, links, text colour, size and font, alignment), serialized back
 // to one canonical form for storage, and drawn with inline styles by layout.ts at send time.
 // Placeholders such as {amount} live in the text and are filled from the data when it's sent.
 
@@ -10,7 +10,7 @@ export type Inline =
   | { br: true }
   | { tag: "strong" | "em" | "u"; kids: Inline[] }
   | { tag: "a"; href: string; kids: Inline[] }
-  | { tag: "span"; color?: string; size?: number; kids: Inline[] };
+  | { tag: "span"; color?: string; size?: number; font?: FontKey; kids: Inline[] };
 
 export type RichBlock = { t: "p" | "h2" | "h3"; align?: "left" | "center" | "right"; kids: Inline[] } | { t: "ul"; items: Inline[][] };
 
@@ -22,6 +22,24 @@ const VOID = new Set(["br", "img", "hr", "input", "meta", "link", "wbr", "col", 
 const DROP = new Set(["script", "style", "head", "title", "iframe", "object", "noscript", "template", "svg", "math", "select", "textarea", "button"]);
 const BLOCK = new Set(["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "section", "article", "header", "footer", "pre", "table", "tr", "td", "th", "tbody", "thead"]);
 const FONT_SIZES: Record<string, number> = { "1": 11, "2": 13, "3": 15, "4": 18, "5": 22, "6": 28, "7": 34 };
+/** Fonts the editor offers: ones every mail app has, so the client sees what was picked. */
+export const FONTS = {
+  arial: { label: "Arial", stack: "Arial, Helvetica, sans-serif" },
+  verdana: { label: "Verdana", stack: "Verdana, Geneva, sans-serif" },
+  trebuchet: { label: "Trebuchet MS", stack: "'Trebuchet MS', Helvetica, sans-serif" },
+  georgia: { label: "Georgia", stack: "Georgia, 'Times New Roman', serif" },
+  times: { label: "Times New Roman", stack: "'Times New Roman', Times, serif" },
+  courier: { label: "Courier New", stack: "'Courier New', Courier, monospace" },
+} as const;
+export type FontKey = keyof typeof FONTS;
+
+/** A face or font-family value to one of FONTS by its first family name, else nothing. */
+export function cleanFont(v: string | undefined): FontKey | undefined {
+  const first = (v ?? "").split(",")[0]!.trim().replace(/^['"]|['"]$/g, "").toLowerCase();
+  if (!first) return undefined;
+  return (Object.keys(FONTS) as FontKey[]).find((k) => FONTS[k].label.toLowerCase() === first);
+}
+
 export const MIN_SIZE = 11;
 export const MAX_SIZE = 36;
 
@@ -144,7 +162,8 @@ function inlineOf(nodes: (Raw | string)[]): Inline[] {
       if ((st["text-decoration"] ?? st["text-decoration-line"] ?? "").includes("underline")) r = [{ tag: "u", kids: r }];
       const color = cleanColor(st.color ?? n.attrs.color);
       const size = cleanSize(st["font-size"]) ?? (n.tag === "font" ? FONT_SIZES[n.attrs.size ?? ""] : undefined);
-      if (color || size) r = [{ tag: "span", ...(color ? { color } : {}), ...(size ? { size } : {}), kids: r }];
+      const font = cleanFont(st["font-family"] ?? (n.tag === "font" ? n.attrs.face : undefined));
+      if (color || size || font) r = [{ tag: "span", ...(color ? { color } : {}), ...(size ? { size } : {}), ...(font ? { font } : {}), kids: r }];
       return r;
     };
     switch (n.tag) {
@@ -249,12 +268,22 @@ function inlineHtml(k: Inline[]): string {
       if ("br" in n) return "<br>";
       if (n.tag === "a") return `<a href="${escHtml(n.href)}">${inlineHtml(n.kids)}</a>`;
       if (n.tag === "span") {
-        const st = [n.color ? `color:${n.color}` : "", n.size ? `font-size:${n.size}px` : ""].filter(Boolean).join(";");
-        return `<span style="${st}">${inlineHtml(n.kids)}</span>`;
+        return `<span style="${spanStyle(n)}">${inlineHtml(n.kids)}</span>`;
       }
       return `<${n.tag}>${inlineHtml(n.kids)}</${n.tag}>`;
     })
     .join("");
+}
+
+/** A span's inline style; `lh` adds a line height for big text in mail apps. */
+export function spanStyle(n: Extract<Inline, { tag: "span" }>, lh = false): string {
+  return [
+    n.color ? `color:${n.color}` : "",
+    n.size ? `font-size:${n.size}px${lh ? ";line-height:1.35" : ""}` : "",
+    n.font ? `font-family:${FONTS[n.font].stack}` : "",
+  ]
+    .filter(Boolean)
+    .join(";");
 }
 
 export function serializeRich(blocks: RichBlock[]): string {

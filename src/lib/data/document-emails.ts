@@ -1,19 +1,29 @@
-import { escHtml } from "@/lib/email/rich";
+import { richHtml, signatureHtml, signatureText, type Signature } from "@/lib/email/layout";
+import { escHtml, parseRich, richText } from "@/lib/email/rich";
 import { sendMail } from "@/lib/email/send";
 import { assertAdmin, type Viewer } from "./viewer";
 
 // An estimate or invoice emailed from LMS Dash's Send button (lms-dash docs/invoices.md). Dash
 // drafts the words, the person reads and edits them there, then Dash hands the email and the PDF
 // here because the portal holds hello@'s mail login. It goes out word for word as approved: a plain
-// letter from hello@, no template around it. Dash logs the send; nothing is recorded here.
+// letter from hello@, no template around it, with the sender's signature under it. The formatted
+// message (fonts, sizes, bold...) comes as editor HTML and goes through the same checks as edited
+// email wording (rich.ts), so nothing else in it reaches the client. Dash logs the send; nothing is
+// recorded here.
 
 export type DocumentEmail = {
   to: string[];
   cc?: string[];
   subject: string;
+  /** Plain text. Used as the email when html is missing. */
   message: string;
+  /** The message as the Send window's editor made it. */
+  html?: string;
+  signature?: Signature;
   attachment: { filename: string; contentBase64: string };
 };
+
+const LETTER = "font:400 15px/1.55 Arial,Helvetica,sans-serif;color:#0E120F";
 
 /** 8 MB of PDF is far past any estimate; Gmail's own limit is 25 MB. */
 export const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
@@ -26,7 +36,17 @@ export function letterHtml(message: string): string {
     .map((p) => p.trim())
     .filter(Boolean)
     .map((p) => `<p style="margin:0 0 14px">${escHtml(p).replace(/\n/g, "<br>")}</p>`);
-  return `<div style="font:400 15px/1.55 Arial,Helvetica,sans-serif;color:#0E120F">${paras.join("")}</div>`;
+  return `<div style="${LETTER}">${paras.join("")}</div>`;
+}
+
+/** The email's html and text parts: the formatted message if there is one, then the signature. */
+export function letter(mail: Pick<DocumentEmail, "message" | "html" | "signature">): { html: string; text: string } {
+  const blocks = mail.html ? parseRich(mail.html) : [];
+  if (mail.html && !blocks.length) throw new Error("The message is empty.");
+  const body = blocks.length ? `<div style="${LETTER}">${richHtml(blocks)}</div>` : letterHtml(mail.message);
+  const text = blocks.length ? richText(blocks) : mail.message;
+  if (!mail.signature) return { html: body, text };
+  return { html: `${body}\n${signatureHtml(mail.signature)}`, text: `${text}\n\n${signatureText(mail.signature)}` };
 }
 
 export async function sendDocumentEmail(viewer: Viewer, mail: DocumentEmail) {
@@ -39,8 +59,7 @@ export async function sendDocumentEmail(viewer: Viewer, mail: DocumentEmail) {
     to: mail.to,
     cc: mail.cc,
     subject: mail.subject,
-    text: mail.message,
-    html: letterHtml(mail.message),
+    ...letter(mail),
     attachments: [{ filename: mail.attachment.filename, content, contentType: "application/pdf" }],
   });
   return { sent: true, to: mail.to, cc: mail.cc ?? [], subject: mail.subject };

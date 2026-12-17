@@ -1,6 +1,13 @@
 # Handoff
 
 
+## 2026-12-17: formatted document emails and signatures (not deployed)
+
+`send_document_email` takes optional `html` (Dash's editor: font, size, bold, italic, underline,
+checked by parseRich) and `signature` ({name, role, phone}, drawn by layout.ts signatureHtml).
+rich.ts gained `FONTS` (six mail-safe families) and span `font`, which the Automations wording
+also accepts. Deploy before lms-dash. Tests: 225 pass; the old emails.test.ts autopay failure remains.
+
 ## 2026-12-17: send estimates and invoices from Dash (deployed f0def70, 19:24 UTC)
 
 New MCP tool `send_document_email` (src/lib/data/document-emails.ts): LMS Dash's Send button hands it
