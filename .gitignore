@@ -44,3 +44,7 @@ next-env.d.ts
 !.env.example
 /uploads
 /.test-uploads
+
+# cafe scene render output
+scripts/cafe-scene/out/
+scripts/cafe-scene/prof*/

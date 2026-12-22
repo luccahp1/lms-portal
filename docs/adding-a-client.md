@@ -13,7 +13,7 @@ can also be done over MCP ([mcp.md](mcp.md)); the tool `new_client_guide` return
 The link is `/start/<token>`: personal, good for 30 days, and a new one replaces an unused old
 one. Only its hash is stored (`start_links`). Without logging in, the client:
 
-1. **Picks a design.** The ten site designs (`src/templates/`, listed in `src/lib/templates.ts`)
+1. **Picks a design.** The site designs (`src/templates/`, listed in `src/lib/templates.ts`)
    show with their own business name and phone on them. They open any of them full size, on a
    computer or phone frame, choose one and say what they like about it.
 2. **Answers "About your business".** The questions are `src/lib/intake.ts` (LMS Dash's intake

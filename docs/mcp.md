@@ -96,7 +96,7 @@ data-layer function. Mark it `readOnly` or `destructive` as appropriate, and cov
 
 | Tool | What |
 |---|---|
-| `list_site_templates` | The ten site designs with a link to each |
+| `list_site_templates` | The site designs with a link to each |
 | `create_start_link { clientId, contactName? }` | A client's personal start link (30 days). Returns the URL once |
 | `get_intake { clientId }` | The design they picked, their note, their answers, the link's state |
 | `save_intake { clientId, templateSlug?, templateNote?, answers? }` | Record a pick or answers made in a meeting. `templateSlug: "custom"` is a site we built for them |

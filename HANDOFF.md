@@ -1,5 +1,15 @@
 # Handoff
 
+## 2026-12-21: First Pour, the cafe design (not deployed)
+
+An eleventh site design, slug `cafe` (`src/templates/cafe.ts`): looping video hero, six pages in one
+document switched by the address hash, an order ticket, a catering estimate and live opening hours.
+It is an original design; the pictures and clips are our own renders (`scripts/cafe-scene`, served from
+`public/template-media`). Supper is now described as restaurants, bistros and bars. The review frame
+sends `/template-media/*` on to the public files. Deploy this before lms-dash, which lists the design
+too. Checks: typecheck, lint, build, and all tests except the old emails.test.ts autopay failure.
+The job form and the address, hours and prices are samples to replace for each client.
+
 
 ## 2026-12-17: formatted document emails and signatures (deployed 0a5f1bf, 19:58 UTC; backups *.20261217-195707.pre-sig)
 

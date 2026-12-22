@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// The ten site designs as live, scaled-down pages. Clicking one opens it full size with a
+// The site designs as live, scaled-down pages. Clicking one opens it full size with a
 // computer / phone switch; `onPick` adds "Choose this design". Used by the public gallery
 // (/templates), the start link and the portal's Your project page.
 

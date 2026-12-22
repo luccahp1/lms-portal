@@ -4,15 +4,17 @@ import landscaping from "@/templates/landscaping";
 import cleaning from "@/templates/cleaning";
 import auto from "@/templates/auto";
 import restaurant from "@/templates/restaurant";
+import cafe from "@/templates/cafe";
 import clinic from "@/templates/clinic";
 import salon from "@/templates/salon";
 import professional from "@/templates/professional";
 import rentals from "@/templates/rentals";
 
-// The ten website designs a new client picks from. Each is one self-contained HTML document
+// The website designs a new client picks from. Each is one self-contained HTML document
 // in src/templates/<slug>.ts with {{business}}, {{phone}}, {{tel}}, {{city}} and {{initial}}
 // slots, so a prospect sees their own name on every design. They are starting points for
-// the conversation, not finished sites: pictures are drawn photo slots.
+// the conversation, not finished sites: pictures are drawn photo slots, except in cafe, whose
+// rendered pictures and clips are in public/template-media.
 
 export type SiteTemplate = {
   slug: string;
@@ -31,7 +33,8 @@ export const TEMPLATES: SiteTemplate[] = [
   { slug: "landscaping", name: "Greenhouse", fits: "Landscaping, lawn care, snow removal", blurb: "Soft and seasonal. Project gallery, services by season.", sample: { business: "Greenline Landscaping", phone: "519 555 0119", city: "London" }, html: landscaping },
   { slug: "cleaning", name: "Fresh Start", fits: "Home and office cleaning", blurb: "Clear packages with prices, what is included, book online.", sample: { business: "Brightside Cleaning Co.", phone: "519 555 0163", city: "London" }, html: cleaning },
   { slug: "auto", name: "Shop Floor", fits: "Auto repair, tires, detailing", blurb: "Service menu with from-prices, hours, book a bay.", sample: { business: "Ironworks Auto Repair", phone: "519 555 0188", city: "London" }, html: auto },
-  { slug: "restaurant", name: "Supper", fits: "Restaurants, cafés, bakeries", blurb: "The menu on the page, hours, reserve a table.", sample: { business: "Olive & Ember", phone: "519 555 0126", city: "London" }, html: restaurant },
+  { slug: "restaurant", name: "Supper", fits: "Restaurants, bistros, bars", blurb: "The menu on the page, hours, reserve a table.", sample: { business: "Olive & Ember", phone: "519 555 0126", city: "London" }, html: restaurant },
+  { slug: "cafe", name: "First Pour", fits: "Cafés, coffee bars, bakeries", blurb: "Looping video hero, six pages, build an order, price a catering job.", sample: { business: "Kettle & Fern", phone: "519 555 0158", city: "London" }, html: cafe },
   { slug: "clinic", name: "Calm", fits: "Dental, physio, chiropractic, wellness", blurb: "Quiet and reassuring. New patient steps, team, insurance.", sample: { business: "Riverbend Dental", phone: "519 555 0151", city: "London" }, html: clinic },
   { slug: "salon", name: "Atelier", fits: "Hair, barber, nails, spa", blurb: "Editorial look. Price list, stylists, book now.", sample: { business: "Studio Lune", phone: "519 555 0134", city: "London" }, html: salon },
   { slug: "professional", name: "Ledger", fits: "Accounting, law, insurance, real estate", blurb: "Trust first. Practice areas, numbers, book a consultation.", sample: { business: "Hartwell & Co.", phone: "519 555 0105", city: "London" }, html: professional },
@@ -42,12 +45,12 @@ export function findTemplate(slug: string | null | undefined): SiteTemplate | un
   return TEMPLATES.find((t) => t.slug === slug);
 }
 
-/** The pick for a site we build for the client instead of starting from one of the ten designs.
+/** The pick for a site we build for the client instead of starting from one of these designs.
  *  Only the team records it (save_intake, LMS Dash); the site itself is the client's review
  *  source (set_review_source). Clients never see it in the gallery. */
 export const CUSTOM_DESIGN = { slug: "custom", name: "Built for you" } as const;
 
-/** The name to show for a design pick: one of the ten, the custom site, or null. */
+/** The name to show for a design pick: one of the designs, the custom site, or null. */
 export function designName(slug: string | null | undefined): string | null {
   if (slug === CUSTOM_DESIGN.slug) return CUSTOM_DESIGN.name;
   return findTemplate(slug)?.name ?? null;

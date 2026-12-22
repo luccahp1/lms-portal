@@ -130,7 +130,7 @@ export function IntakeFlow({ templates, query, businessName, contactName, initia
           <div>
             <h2 className="font-display text-2xl font-bold">Which of these feels most like {businessName}?</h2>
             <p className="text-ink-2">
-              Ten starting points, each with your name on it. Pick the closest one. It is only a direction: the photos, colours and words all become yours, and you can change your
+              {templates.length} starting points, each with your name on it. Pick the closest one. It is only a direction: the photos, colours and words all become yours, and you can change your
               mind.
             </p>
           </div>

@@ -1,6 +1,6 @@
 import { findTemplate, renderTemplate } from "@/lib/templates";
 
-// One of the ten site designs as a full page, with a business's name, phone and town filled
+// One of the site designs as a full page, with a business's name, phone and town filled
 // in from the query string (?name=&phone=&city=). Public: prospects open these before they
 // have a login. Values are escaped in renderTemplate.
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {

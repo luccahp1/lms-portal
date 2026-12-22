@@ -80,7 +80,7 @@ function previewUrl(clientId: string) {
 const NEW_CLIENT_STEPS = [
   "The whole journey, with the team's checklist, is LMS Dash's Pipeline (lms-dash docs/onboarding.md). These are the portal's steps in it.",
   "1. Check get_overview first so you don't add the client twice, then create_client with the business name (website and plan when known).",
-  "2. create_start_link { clientId, contactName }. Give the url to the user to send to the client themselves (nothing is emailed). On it the client picks one of the ten site designs (list_site_templates), answers the intake questions and creates their own portal login. No sign-up approval is needed.",
+  "2. create_start_link { clientId, contactName }. Give the url to the user to send to the client themselves (nothing is emailed). On it the client picks one of the site designs (list_site_templates), answers the intake questions and creates their own portal login. No sign-up approval is needed.",
   "3. get_intake shows the design they picked, their note and their answers. If they picked in a meeting instead, record it with save_intake.",
   "4. set_client_stage as the project moves: discovery, design, build, review, launched. The client sees a project card with the next thing to do until it is launched. LMS Dash pushes this by itself for linked clients.",
   "5. While building, set_review_source to the preview build's address. The client's Request website changes button then opens that build with comment, edit-text and draw tools. Clear it at launch so it falls back to the live site.",
@@ -923,7 +923,7 @@ export const tools: Tool[] = [
   // ---- Onboarding: the start link, the design pick, the intake answers, the project stage ----
   tool({
     name: "list_site_templates",
-    description: "The ten website designs a new client picks from, with a link to each. Add ?name=&phone=&city= to a link to show a business's own details on it.",
+    description: "The website designs a new client picks from, with a link to each. Add ?name=&phone=&city= to a link to show a business's own details on it.",
     input: noInput,
     readOnly: true,
     run: async () => ({

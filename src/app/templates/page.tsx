@@ -3,7 +3,7 @@ import { fillQuery, TEMPLATES } from "@/lib/templates";
 
 export const metadata = { title: "Website designs", robots: { index: false, follow: false } };
 
-// The ten site designs, public, for showing a prospect in a meeting or sending as a link.
+// The site designs, public, for showing a prospect in a meeting or sending as a link.
 // ?name=&phone=&city= puts their own details on every design.
 export default async function TemplatesPage({ searchParams }: { searchParams: Promise<{ name?: string; phone?: string; city?: string }> }) {
   const sp = await searchParams;
@@ -13,7 +13,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
       <header className="k-ph" style={{ marginBottom: 0 }}>
         <div>
           <div className="k-ph__k k-mono">London Marketing Solutions</div>
-          <h1>{fill.business ? `Ten ways ${fill.business} could look` : "Ten website designs"}</h1>
+          <h1>{fill.business ? `${TEMPLATES.length} ways ${fill.business} could look` : `${TEMPLATES.length} website designs`}</h1>
           <p>Each one is a starting point. Open any of them to look closer, on a computer or a phone. Photos, colours and wording all become yours.</p>
         </div>
       </header>

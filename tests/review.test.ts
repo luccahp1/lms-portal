@@ -369,5 +369,10 @@ describe("the frame route", () => {
     expect(html).toContain("519 555 0199");
     expect(html).toContain(`<script src="/review-agent.js`);
     expect(html).not.toContain("{{");
+    // The cafe design's own pictures and clips: sent on to the portal's public files, nothing else is.
+    const media = await get(mintReviewToken({ clientId: clientA.client.id, source: "template" }), "/template-media/cafe-hero.mp4");
+    expect(media.status).toBe(302);
+    expect(media.headers.get("location")).toBe("/template-media/cafe-hero.mp4");
+    expect((await get(mintReviewToken({ clientId: clientA.client.id, source: "template" }), "/template-media/..%2Fadmin")).status).toBe(404);
   });
 });

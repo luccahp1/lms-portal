@@ -46,7 +46,7 @@ src/db/schema.ts        tables (every row carries agency_id; client rows carry c
 src/lib/data/           all reads/writes, scoped to the logged-in viewer (tenant isolation lives here)
 src/lib/auth/           password hashing (scrypt), sessions, role guards, API tokens
 src/lib/review/         the review frame: token, fetching and rewriting a client's site
-src/templates/          the ten site designs (one HTML document each)
+src/templates/          the site designs (one HTML document each)
 src/app/review/         Request website changes;  src/app/site/  the frame;  src/app/start/  start links
 src/lib/mcp/            MCP server: protocol + tools over src/lib/data
 src/lib/stats/          hourly fetch of each client site's visit counts

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, pool } from "@/db";
@@ -24,10 +25,10 @@ async function call(viewer: Viewer, name: string, args: Record<string, unknown> 
   return { isError: result.isError ?? false, text, data: result.isError ? undefined : JSON.parse(text) };
 }
 
-describe("the ten designs", () => {
-  it("are ten, each a full page with every slot filled", () => {
-    expect(TEMPLATES).toHaveLength(10);
-    expect(new Set(TEMPLATES.map((t) => t.slug)).size).toBe(10);
+describe("the site designs", () => {
+  it("are each a full page with every slot filled", () => {
+    expect(TEMPLATES).toHaveLength(11);
+    expect(new Set(TEMPLATES.map((t) => t.slug)).size).toBe(TEMPLATES.length);
     for (const t of TEMPLATES) {
       const html = renderTemplate(t);
       expect(html.startsWith("<!doctype html>"), t.slug).toBe(true);
@@ -38,6 +39,7 @@ describe("the ten designs", () => {
       // Self-contained: nothing loaded from anywhere but the font service.
       const outside = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]!).filter((u) => !/^https:\/\/fonts\.(googleapis|gstatic)\.com/.test(u));
       expect(outside, t.slug).toEqual([]);
+      for (const m of html.matchAll(/"(\/template-media\/[^"]+)"/g)) expect(existsSync(`public${m[1]}`), m[1]).toBe(true);
     }
   });
 
@@ -168,7 +170,7 @@ describe("onboarding over MCP", () => {
     vi.stubEnv("APP_URL", "https://portal.test");
     const { admin, clientA } = await makeAgency();
     const listed = await call(admin, "list_site_templates");
-    expect(listed.data.templates).toHaveLength(10);
+    expect(listed.data.templates).toHaveLength(TEMPLATES.length);
     expect(listed.data.templates[0].url).toBe("https://portal.test/templates/trades");
 
     const link = await call(admin, "create_start_link", { clientId: clientA.client.id, contactName: "Dana" });

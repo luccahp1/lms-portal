@@ -48,6 +48,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   if (claim.source === "template") {
     const template = findTemplate(found.templateSlug);
     if (!template) return message("No design has been picked yet.", 404);
+    // A design's own pictures and clips are public files of the portal.
+    if (/^\/template-media\/[\w-]+\.(mp4|jpg)$/.test(rest)) return new Response(null, { status: 302, headers: { Location: rest, ...frameHeaders("text/plain") } });
     if (rest !== "/") return message("This design is a single page.", 404);
     const html = renderTemplate(template, { business: found.name, phone: found.phone });
     return new Response(rewriteHtml(html, { prefix, host: "design.invalid" }, agentTag({ prefix, host: "design.invalid" })), {
