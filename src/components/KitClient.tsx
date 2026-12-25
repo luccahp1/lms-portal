@@ -10,6 +10,11 @@ import { KitIcon } from "./kit";
 type Motion = { reveal: (root?: Element | Document) => void; settle: (root?: Element | Document) => void };
 const motion = () => (globalThis as unknown as { LMSMotion?: Motion }).LMSMotion;
 
+/** Shows everything in its final state at once, e.g. before printing. */
+export function settleMotion() {
+  motion()?.settle(document);
+}
+
 /** Animates each page in once when it is opened, or when `view` swaps its content. Live refreshes keep the DOM, so they don't replay it. */
 export function KitMotion({ view }: { view?: string }) {
   const pathname = usePathname();

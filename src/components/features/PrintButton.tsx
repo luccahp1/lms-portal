@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
+import { settleMotion } from "@/components/KitClient";
 
 /** Prints the page; the print styles in globals.css leave out the menu and buttons and fit it on one sheet. */
 export function PrintButton({ label = "1-page snapshot" }: { label?: string }) {
-  // Paper is white, so a dark page prints in the light colours.
+  // Paper is white, so a dark page prints in the light colours. Numbers further down that have
+  // not counted up yet go to their final value.
   useEffect(() => {
     const root = document.documentElement;
     let was: string | null = null;
     const before = () => {
+      settleMotion();
       was = root.getAttribute("data-theme");
       root.setAttribute("data-theme", "light");
     };
