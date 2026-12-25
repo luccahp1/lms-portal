@@ -6,7 +6,9 @@ import { announceUpdate, planClientEmails, runClientEmails, setUpdateEmails } fr
 import { billingEmail, dueSoonEmail, reportEmail, updateEmail } from "@/lib/email/messages";
 import { callTool } from "@/lib/mcp/protocol";
 import { startCatcher } from "../scripts/mail-catcher";
-import { makeAgency as newAgency, resetDb, switchOn } from "./helpers";
+import { makeAgency as newAgency, resetDb, switchOn, toViewer } from "./helpers";
+import { getEmailPrefs, setEmailPref } from "@/lib/data/email-prefs";
+import { ForbiddenError } from "@/lib/data/viewer";
 import { getTemplate, resetTemplate, saveTemplate, setAutomation, switchesFor } from "@/lib/data/automations";
 import { automationStatus, previewTemplate, sendTestEmail, TEST_TO } from "@/lib/data/automation-admin";
 import { sanitizeRich } from "@/lib/email/rich";
@@ -433,5 +435,73 @@ describe("edited email wording", () => {
     expect(catcher.messages.map((m) => m.to)).toEqual([[TEST_TO]]);
     expect(catcher.messages[0]!.subject).toMatch(/^\[Test\] Reminder: invoice /);
     expect(await db.select().from(emailSends)).toEqual([]);
+  });
+});
+
+describe("each person's own choice of emails", () => {
+  const recipients = async (day: string) => (await planClientEmails(at(day))).map((p) => [p.kind, p.to]);
+
+  /** Client A with two people: Owner, and Pat who does the books. */
+  async function twoPeople() {
+    const made = await makeAgency();
+    const { agency, clientA } = made;
+    const [pat] = await db
+      .insert(users)
+      .values({ agencyId: agency.id, clientId: clientA.client.id, role: "client", name: "Pat", email: "pat@test.local" })
+      .returning();
+    return { ...made, owner: clientA.viewer, pat: toViewer(pat!) };
+  }
+
+  it("everyone gets everything until they say otherwise, then only that person is left out", async () => {
+    const { agency, clientA, owner, pat } = await twoPeople();
+    await invoice(agency.id, clientA.client.id);
+    expect(await recipients("2026-12-01")).toEqual([["billing", [owner.email, pat.email]]]);
+    await setEmailPref(owner, "billing", false);
+    expect(await recipients("2026-12-01")).toEqual([["billing", [pat.email]]]);
+    await setEmailPref(owner, "billing", true);
+    expect(await recipients("2026-12-01")).toEqual([["billing", [owner.email, pat.email]]]);
+  });
+
+  it("sends nothing when everyone switched it off, and greets only who it goes to", async () => {
+    const { agency, clientA, owner, pat } = await twoPeople();
+    await invoice(agency.id, clientA.client.id);
+    await setEmailPref(owner, "billing", false);
+    const [plan] = await planClientEmails(at("2026-12-01"));
+    expect(plan!.mail.text).toContain("Hi Pat,");
+    await setEmailPref(pat, "billing", false);
+    expect(await runClientEmails(at("2026-12-01"))).toEqual([]);
+    expect(catcher.messages).toHaveLength(0);
+  });
+
+  it("still reminds someone who skipped the invoice email, and nobody who got it", async () => {
+    const { agency, clientA, owner, pat } = await twoPeople();
+    await invoice(agency.id, clientA.client.id, { issuedOn: "2026-12-01", dueOn: "2026-12-03" });
+    await setEmailPref(owner, "billing", false);
+    expect(await recipients("2026-12-01")).toEqual([
+      ["billing", [pat.email]],
+      ["due_soon", [owner.email]],
+    ]);
+    await setEmailPref(owner, "due_soon", false);
+    expect(await recipients("2026-12-01")).toEqual([["billing", [pat.email]]]);
+  });
+
+  it("the report goes by its own switch, and a failed autopay always goes to everyone", async () => {
+    const { agency, clientA, owner, pat } = await twoPeople();
+    const cid = clientA.client.id;
+    await db.insert(monthlyReports).values({ agencyId: agency.id, clientId: cid, month: "2026-11-01", data: { highlights: ["Busy month."] } as never });
+    const inv = await invoice(agency.id, cid, { issuedOn: "2026-11-01", dueOn: "2026-12-02" });
+    await db.insert(onlinePayments).values({ agencyId: agency.id, clientId: cid, kind: "invoice", invoiceNumbers: [inv.number], amountCents: inv.amountCents, status: "failed", autoInvoice: inv.number, updatedAt: at("2026-12-01", 13) });
+    for (const kind of ["billing", "due_soon", "report"] as const) await setEmailPref(owner, kind, false);
+    expect(await recipients("2026-12-01")).toEqual([
+      ["autopay_failed", [owner.email, pat.email]],
+      ["report", [pat.email]],
+    ]);
+  });
+
+  it("only the person can change theirs", async () => {
+    const { admin, owner } = await twoPeople();
+    await expect(setEmailPref(admin, "billing", false)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setEmailPref({ ...owner, previewBy: "Admin" }, "billing", false)).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await getEmailPrefs(owner)).every((p) => p.on)).toBe(true);
   });
 });

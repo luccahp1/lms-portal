@@ -1,5 +1,5 @@
 import type { Viewer } from "@/lib/data/viewer";
-import { currentHomeSummary, getClient } from "@/lib/data/clients";
+import { currentHomeSummary, getClient, reviewSite } from "@/lib/data/clients";
 import { getIntake } from "@/lib/data/intake";
 import { listNeedsYou, openNeeds } from "@/lib/data/needs";
 import { listTodos } from "@/lib/data/todos";
@@ -80,7 +80,7 @@ export async function HomeFull({ viewer }: { viewer: Viewer }) {
           customDesign={intake.templateSlug === CUSTOM_DESIGN.slug}
           answersSent={Boolean(intake.submittedAt)}
           openTodos={openNeeds(needs, "todo")}
-          hasSite={Boolean(client.reviewUrl || client.websiteUrl)}
+          hasSite={Boolean(reviewSite(client))}
         />
       )}
 

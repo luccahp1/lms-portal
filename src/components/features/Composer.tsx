@@ -1,33 +1,23 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { sendMessageAction } from "@/app/actions";
 import { toast } from "@/components/Toast";
-
-const SENT = "Sent. We usually reply the same day.";
-const FAILED = "That didn’t send. Your message is still here, so please try again.";
+import { FormError } from "@/components/ui";
+import { useSubmit } from "@/components/useSubmit";
 
 /** Writes to the other side of a message thread. The text stays put until the server has it. */
 export function Composer({ clientId }: { clientId?: string }) {
-  const form = useRef<HTMLFormElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [attached, setAttached] = useState("");
-  const [pending, start] = useTransition();
-
-  const send = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    start(async () => {
-      const result = await sendMessageAction(data).catch(() => ({ error: FAILED }));
-      if (result?.error) return toast({ tone: "bad", text: result.error });
-      form.current?.reset();
-      setAttached("");
-      toast({ text: clientId ? "Sent." : SENT });
-    });
-  };
+  const { submit, pending, error } = useSubmit(sendMessageAction, (form) => {
+    form.reset();
+    setAttached("");
+    toast({ text: clientId ? "Sent." : "Sent. We usually reply the same day." });
+  });
 
   return (
-    <form ref={form} onSubmit={send} className="p-compose">
+    <form onSubmit={submit} className="p-compose">
       {clientId && <input type="hidden" name="clientId" value={clientId} />}
       <label>
         Your message
@@ -58,6 +48,9 @@ export function Composer({ clientId }: { clientId?: string }) {
           </button>
         </p>
       )}
+      <div className="w-full empty:hidden">
+        <FormError message={error} />
+      </div>
     </form>
   );
 }

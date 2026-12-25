@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { attemptLogin, clientKey } from "@/lib/auth/login";
 import { endSession, startSession } from "@/lib/auth/session";
+import { newPassword } from "@/lib/auth/password";
 import { acceptInvite } from "@/lib/data/invites";
 import { EmailTakenError, signUp } from "@/lib/data/signups";
 import { NotFoundError } from "@/lib/data/viewer";
@@ -29,15 +30,13 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   redirect("/");
 }
 
-const password = z.string().min(10, "Use a password with at least 10 characters.").max(200);
-
 const signUpSchema = z
   .object({
     joinCode: z.string().min(1),
     name: z.string().trim().min(1, "Enter your name.").max(200),
     business: z.string().trim().min(1, "Enter your business name.").max(200),
     email: z.string().trim().email("Enter a valid email address."),
-    password,
+    password: newPassword,
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { message: "The passwords don’t match.", path: ["confirm"] });
@@ -58,7 +57,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
 }
 
 const resetSchema = z
-  .object({ token: z.string().min(1), password, confirm: z.string() })
+  .object({ token: z.string().min(1), password: newPassword, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { message: "The passwords don’t match.", path: ["confirm"] });
 
 /** Password set/reset via a one-time link (admin bootstrap, or a reset link from the agency). */

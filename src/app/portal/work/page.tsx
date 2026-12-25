@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireClient } from "@/lib/auth/session";
 import type { Viewer } from "@/lib/data/viewer";
-import { getClient } from "@/lib/data/clients";
+import { getClient, reviewSite } from "@/lib/data/clients";
 import { listNeedsYou } from "@/lib/data/needs";
 import { listPlanned, type PlannedStatus } from "@/lib/data/planned";
 import { listRequests } from "@/lib/data/requests";
@@ -108,7 +108,7 @@ async function Requests({ viewer }: { viewer: Viewer }) {
       <section className="p-card k-reveal">
         <RequestList rows={requests} basePath="/portal" />
       </section>
-      {(client.reviewUrl || client.websiteUrl) && (
+      {reviewSite(client) && (
         <p className="p-note">
           Want to point at something on your site?{" "}
           {/* A full page load: the review tool has its own layout. */}

@@ -46,7 +46,8 @@ export const countUnreadMessages = cache(async function countUnreadMessages(view
 export async function markMessagesSeen(viewer: Viewer) {
   const id = await resolveClientId(viewer);
   if (viewer.previewBy || viewer.role !== "client") return;
-  const seenAt = new Date();
+  // The database's clock, which also stamps the messages: ours is coarser, and could fall just before the last one.
+  const seenAt = sql`now()`;
   await db
     .insert(messageReads)
     .values({ userId: viewer.userId, clientId: id, seenAt })

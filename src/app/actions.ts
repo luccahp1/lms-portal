@@ -5,10 +5,14 @@
 // which agency/client they may touch, so a tampered clientId just 404s.
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentSessionId, requireAdmin, requireClient, requireViewer } from "@/lib/auth/session";
 import type { Viewer } from "@/lib/data/viewer";
+import { clientKey } from "@/lib/auth/login";
+import { changePassword, newPassword } from "@/lib/auth/password";
+import { isEmailPref, setEmailPref } from "@/lib/data/email-prefs";
 import * as clientsData from "@/lib/data/clients";
 import * as requestsData from "@/lib/data/requests";
 import * as messagesData from "@/lib/data/messages";
@@ -107,6 +111,49 @@ export async function setSimpleViewAction(on: boolean, goHome: boolean) {
   await profileData.setSimpleView(viewer, z.boolean().parse(on));
   refresh();
   if (goHome) redirect("/portal");
+}
+
+const companySchema = z.object({
+  name: z.string().trim().min(1, "Your company needs a name.").max(200),
+  website: z.string().trim().max(500),
+  phone: z.string().trim().max(40),
+  billingEmail: z.union([z.literal(""), z.string().trim().email("Enter a valid billing email address.").max(200)]),
+});
+
+/** Settings: the client's own company details. */
+export async function updateCompanyAction(formData: FormData): Promise<ActionState> {
+  const viewer = await requireViewer();
+  const parsed = companySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    await clientsData.updateCompany(viewer, parsed.data);
+  } catch (err) {
+    if (err instanceof clientsData.BadUrlError) return { error: "That website address doesn’t look right. Use something like yourcompany.ca." };
+    throw err;
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function setEmailPrefAction(kind: string, on: boolean) {
+  const viewer = await requireViewer();
+  if (!isEmailPref(kind)) throw new Error("Unknown email");
+  await setEmailPref(viewer, kind, z.boolean().parse(on));
+  refresh();
+}
+
+const passwordSchema = z
+  .object({ current: z.string().min(1, "Enter your current password.").max(200), password: newPassword, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { message: "The new passwords don’t match.", path: ["confirm"] });
+
+export async function changePasswordAction(formData: FormData): Promise<ActionState> {
+  const [viewer, sessionId] = await Promise.all([requireViewer(), currentSessionId()]);
+  const parsed = passwordSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { current, password: next } = parsed.data;
+  const result = await changePassword(viewer, sessionId!, { current, next, address: clientKey(await headers()) });
+  if (result.ok) return { ok: true };
+  return { error: result.reason === "throttled" ? "Too many tries. Wait fifteen minutes and try again." : "That isn’t your current password." };
 }
 
 // ---- Messages ----

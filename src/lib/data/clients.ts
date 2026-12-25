@@ -7,6 +7,8 @@ import { createInvite } from "./invites";
 import { isStage } from "@/lib/intake";
 import { notifyClient } from "./notifications";
 import { belongsToClient, revokeClientAccess } from "./companies";
+import { assertSelf } from "./profile";
+import { notifyDashActivity } from "@/lib/webhook";
 
 export const getAgency = cache(async function getAgency(viewer: Viewer) {
   const [row] = await db.select().from(agencies).where(eq(agencies.id, viewer.agencyId));
@@ -177,6 +179,56 @@ export class BadUrlError extends Error {
   }
 }
 
+/** A plain http(s) address, or null when empty. */
+function siteAddress(text: string): string | null {
+  if (!text.trim()) return null;
+  let url: URL;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    throw new BadUrlError();
+  }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new BadUrlError();
+  return url.toString();
+}
+
+/**
+ * The site "Request website changes" opens. A review address wins; null means none was ever set, so
+ * it follows the website, and an empty one means the website is not ours to open (updateCompany).
+ */
+export function reviewSite(client: { reviewUrl: string | null; websiteUrl: string | null }) {
+  return (client.reviewUrl ?? client.websiteUrl) || null;
+}
+
+export type CompanyInput = { name: string; website: string; phone: string; billingEmail: string };
+
+/**
+ * The client changes their own company details (Settings). LMS Dash hears what changed.
+ * Our server fetches the review site, so an address a client types never becomes that site by
+ * itself: the one in use is kept until we set another with setReviewSource.
+ */
+export async function updateCompany(viewer: Viewer, input: CompanyInput) {
+  assertSelf(viewer);
+  const before = await getClient(viewer);
+  // "example.ca" is how people write their address.
+  const typed = input.website.trim();
+  const websiteUrl = typed === before.websiteUrl ? before.websiteUrl : siteAddress(typed && !/^[a-z]+:/i.test(typed) ? `https://${typed}` : typed);
+  const next = { name: input.name.trim(), websiteUrl, phone: input.phone.trim(), billingEmail: input.billingEmail.trim().toLowerCase() };
+  const changed = [
+    next.name !== before.name && "name",
+    next.websiteUrl !== before.websiteUrl && "website",
+    next.phone !== before.phone && "phone",
+    next.billingEmail !== before.billingEmail && "billing email",
+  ].filter((c) => c !== false);
+  if (!changed.length) return changed;
+  await db
+    .update(clients)
+    .set({ ...next, ...(changed.includes("website") && { reviewUrl: before.reviewUrl ?? before.websiteUrl ?? "" }) })
+    .where(eq(clients.id, before.id));
+  notifyDashActivity("client.updated", before.id, { by: viewer.name, actor: "client", changed: changed.join(", ") });
+  return changed;
+}
+
 /**
  * The address "Request website changes" loads for this client: the preview build while we
  * are building. Empty clears it, and the tool falls back to the client's live website.
@@ -184,18 +236,7 @@ export class BadUrlError extends Error {
 export async function setReviewSource(viewer: Viewer, clientId: string, url: string) {
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
-  let value: string | null = null;
-  if (url.trim()) {
-    let parsed: URL;
-    try {
-      parsed = new URL(url.trim());
-    } catch {
-      throw new BadUrlError();
-    }
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new BadUrlError();
-    if (parsed.username || parsed.password) throw new BadUrlError();
-    value = parsed.toString();
-  }
+  const value = siteAddress(url);
   await db.update(clients).set({ reviewUrl: value }).where(eq(clients.id, id));
   return value;
 }
