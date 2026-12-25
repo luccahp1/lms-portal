@@ -56,12 +56,18 @@ h3 {
   outline-offset: 2px;
 }
 
-/* Reports print as a clean page ("Save as PDF"): no menu, top band or buttons. */
+/* Reports and invoices print as one clean page: no menu, top band or buttons. */
 @media print {
+  @page {
+    size: letter;
+    margin: 12mm;
+  }
   .k-band,
   .k-side,
   .k-go,
-  .k-scrim {
+  .k-scrim,
+  .p-link,
+  .p-toasts {
     display: none !important;
   }
   .k-shell,
@@ -70,12 +76,31 @@ h3 {
     padding: 0 !important;
     margin: 0 !important;
   }
-  .k-card {
+  .k-card,
+  .p-card {
     break-inside: avoid;
     box-shadow: none !important;
   }
   .k-reveal {
     opacity: 1 !important;
     transform: none !important;
+  }
+  /* The month's report on a single sheet. */
+  .p-col {
+    zoom: 0.62;
+    gap: 14px;
+    max-width: none;
+  }
+  .p-col .p-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .p-col .p-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .p-col .p-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .p-bars i {
+    print-color-adjust: exact;
   }
 }

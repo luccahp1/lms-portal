@@ -2,8 +2,8 @@ import type { Viewer } from "@/lib/data/viewer";
 import { listRankings } from "@/lib/data/rankings";
 import { describeForecast, forecastKeyword, type ForecastPoint, type RankPoint } from "@/lib/forecast";
 import { formatMonthKey } from "@/lib/format";
-import { Card, CardTitle, Empty, PageHeader, Pill } from "@/components/ui";
-import { positionText } from "@/lib/positions";
+import { latestPositions, movement, positionText } from "@/lib/positions";
+import { Panel, Tag } from "@/components/portal";
 
 const MONTHS_AHEAD = 3;
 const CHART_MAX = 40;
@@ -58,90 +58,97 @@ function ForecastChart({ history, forecast }: { history: RankPoint[]; forecast: 
 }
 
 export async function RankingsTab({ viewer }: { viewer: Viewer }) {
-  const rankings = await listRankings(viewer);
-  const rows = rankings
-    .filter((k) => k.history.length > 0)
-    .map((k) => {
-      const forecast = forecastKeyword(k.history, MONTHS_AHEAD);
-      const current = k.history.at(-1)!.position;
-      const end = forecast.at(-1)!;
-      return { ...k, forecast, current, end, summary: describeForecast(current, end.likely) };
-    });
-  // Searches we're found for first, best position first; not found yet at the end.
-  rows.sort((a, b) => (a.current || 99) - (b.current || 99));
-  const onPageOne = rows.filter((r) => r.end.likely !== null && r.end.likely <= 10).length;
-  const nowPageOne = rows.filter((r) => r.current > 0 && r.current <= 10).length;
-  const horizon = rows[0]?.end.month;
+  const { month, before, rows: tracked, onPageOne } = latestPositions((await listRankings(viewer)).filter((k) => k.history.length > 0));
+  if (!month) {
+    return (
+      <Panel title="Where you show up on Google">
+        <p className="p-note">We’re setting up the searches we track for you. The forecast appears after the first month of rankings.</p>
+      </Panel>
+    );
+  }
+  const rows = tracked.map((k) => {
+    const forecast = forecastKeyword(k.history, MONTHS_AHEAD);
+    return { ...k, forecast, end: forecast.at(-1)! };
+  });
+  const horizon = rows[0]!.end.month;
 
   return (
     <>
-      <PageHeader
-        title="Rankings"
-        subtitle="Where you show up on Google today, and where we expect you to be over the next few months."
-      />
+      <Panel title="Where you show up on Google" sub={`Checked in ${formatMonthKey(month)} · forecast is our estimate for ${formatMonthKey(horizon)}`}>
+        <p className="p-sub">
+          <b>
+            {onPageOne} of {rows.length}
+          </b>{" "}
+          tracked searches on page one
+        </p>
+        <div className="p-scroll" tabIndex={0} role="region" aria-label="Google rankings">
+          <table className="p-table">
+            <thead>
+              <tr>
+                <th scope="col">Search</th>
+                <th scope="col">Now</th>
+                <th scope="col">{before ? `Since ${short(before)}` : "Change"}</th>
+                <th scope="col">{short(horizon)} forecast</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const mv = movement(r.now, r.prev);
+                return (
+                  <tr key={r.keyword}>
+                    <th scope="row">{r.keyword}</th>
+                    <td>
+                      <b>{positionText(r.now)}</b>
+                    </td>
+                    <td>
+                      <span className={`p-mv p-mv--${mv.dir}`} aria-label={mv.label}>
+                        {mv.text}
+                      </span>
+                    </td>
+                    <td>{positionText(r.end.likely)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
 
-      {rows.length === 0 ? (
-        <Card>
-          <Empty>We’re setting up the searches we track for you. The forecast appears after the first month of rankings.</Empty>
-        </Card>
-      ) : (
-        <>
-          <div className="k-tiles k-c-violet">
-            <div className="k-tile">
-              <span className="k-tile__l k-mono">On Google’s first page now</span>
-              <span className="k-tile__v">
-                {nowPageOne} <span className="text-base font-normal text-muted">of {rows.length}</span>
-              </span>
-            </div>
-            <div className="k-tile">
-              <span className="k-tile__l k-mono">Expected by {horizon ? formatMonthKey(horizon) : "—"}</span>
-              <span className="k-tile__v">
-                {onPageOne} <span className="text-base font-normal text-muted">of {rows.length}</span>
-              </span>
-            </div>
-            <div className="k-tile">
-              <span className="k-tile__l k-mono">Months of real data so far</span>
-              <span className="k-tile__v">{Math.max(...rows.map((r) => r.history.length))}</span>
-            </div>
-          </div>
+      <Panel title="Each search over time" sub="Solid line: where you were. Dashed: where we expect you to be.">
+        <div className="p-ranks">
+          {rows.map((r) => (
+            <details key={r.keyword}>
+              <summary>
+                <span>{r.keyword}</span>
+                <Tag tone={r.end.likely !== null && (r.now === 0 || r.end.likely < r.now) ? "good" : "mute"}>{describeForecast(r.now, r.end.likely)}</Tag>
+              </summary>
+              {r.end.best !== null && r.end.best !== r.end.likely && (
+                <p className="p-sub">
+                  Likely range by {formatMonthKey(r.end.month)}: {positionText(r.end.best)} to {positionText(r.end.worst).replace("Not in top 30", "30+")}
+                </p>
+              )}
+              <ForecastChart history={r.history} forecast={r.forecast} />
+            </details>
+          ))}
+        </div>
+      </Panel>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            {rows.map((r) => (
-              <Card key={r.keyword} className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold">{r.keyword}</h2>
-                    <p className="text-[13px] text-muted">
-                      Now {positionText(r.current)} · {formatMonthKey(r.end.month)}: likely {positionText(r.end.likely)}
-                      {r.end.likely !== null && r.end.best !== null && r.end.best !== r.end.likely && ` (range #${r.end.best} to ${positionText(r.end.worst).replace("Not in top 30", "30+")})`}
-                    </p>
-                  </div>
-                  <Pill tone={r.end.likely !== null && (r.current === 0 || r.end.likely < r.current) ? "good" : "neutral"}>{r.summary}</Pill>
-                </div>
-                <ForecastChart history={r.history} forecast={r.forecast} />
-              </Card>
-            ))}
-          </div>
-
-          <Card>
-            <CardTitle>How this forecast works</CardTitle>
-            <div className="flex flex-col gap-2 text-[14px] text-ink-2">
-              <p>
-                It starts from where each search ranks today and how local searches usually move when the website and
-                Google profile get steady monthly work: searches on page two tend to climb fastest, the top three move slowly,
-                and a search you aren’t found for yet usually takes a few months to break into the top 30.
-              </p>
-              <p>
-                Every month we check your real positions, and the forecast leans more on your own trend as that history
-                grows. The shaded band is the likely range.
-              </p>
-              <p className="text-muted">
-                It’s an estimate, not a promise. Google changes its results all the time, and nobody can guarantee a position.
-              </p>
-            </div>
-          </Card>
-        </>
-      )}
+      <Panel title="How this forecast works">
+        <div className="flex flex-col gap-2">
+          <p className="p-note">
+            It starts from where each search ranks today and how local searches usually move when the website and
+            Google profile get steady monthly work: searches on page two tend to climb fastest, the top three move slowly,
+            and a search you aren’t found for yet usually takes a few months to break into the top 30.
+          </p>
+          <p className="p-note">
+            Every month we check your real positions, and the forecast leans more on your own trend as that history
+            grows. The shaded band is the likely range.
+          </p>
+          <p className="p-sub">
+            It’s an estimate, not a promise. Google changes its results all the time, and nobody can guarantee a position.
+          </p>
+        </div>
+      </Panel>
     </>
   );
 }
