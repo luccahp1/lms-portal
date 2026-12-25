@@ -67,8 +67,15 @@ h3 {
   .k-go,
   .k-scrim,
   .p-link,
-  .p-toasts {
+  .p-toasts,
+  .k-main .k-btn,
+  .k-main select {
     display: none !important;
+  }
+  body,
+  .k-shell,
+  .k-main {
+    background: none !important;
   }
   .k-shell,
   .k-main {
@@ -90,7 +97,7 @@ h3 {
     max-width: none;
   }
   .p-col:has(.p-three) {
-    zoom: 0.62;
+    zoom: 0.5;
     gap: 14px;
   }
   .p-col .p-kpis {

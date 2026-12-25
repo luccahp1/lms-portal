@@ -19,6 +19,21 @@ commit or more, pushed as it lands. Order, and what each one touches:
 9. **Settings.** Company details, people, email switches per person, display and password.
 10. **Polish, tests, docs,** then backup, tag `pre-portal-v2`, merge, deploy.
 
+**Where it stands (2026-12-25): all nine page phases are built and pushed on `portal-v2`. Not merged, not deployed.**
+
+Checked: every page as View as client in light and dark, at 1440, 1280 and phone width, reduced motion,
+file approve and undo, one-page printing, and the Stripe forms against a local stand-in. Typecheck,
+lint, all 261 tests and the build pass.
+
+Left, in order:
+- Update README status and ROADMAP (Search Console, Business Profile
+  API, a real snapshot PDF, inviting people from Settings, brand kit ZIP).
+- Back up the database, tag production as `pre-portal-v2` (6d44579 by this file, confirm it), open the
+  PR, merge, deploy by docs/deploy-home-server.md, check `/login` and one client portal, delete the branch.
+- LMS Dash: an editor for Coming up, and bell lines for `client.updated` and `file.reopened` (it ignores
+  both today).
+- Production has no planned work or home summaries yet, so Coming up and "What this means" start empty.
+
 Migrations only add columns and tables. No client email is sent by any of this.
 The old `emails.test.ts` autopay failure is fixed: the send log used the real clock while the test
 pretended it was December 13.
