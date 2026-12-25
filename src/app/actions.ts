@@ -23,6 +23,8 @@ import * as intakeData from "@/lib/data/intake";
 import * as settledData from "@/lib/data/settled";
 import * as notificationsData from "@/lib/data/notifications";
 import * as companiesData from "@/lib/data/companies";
+import { undoNeed } from "@/lib/data/needs";
+import * as profileData from "@/lib/data/profile";
 import type { IntakeResult } from "@/components/features/IntakeFlow";
 import { requestStatus, invoiceStatus } from "@/db/schema";
 
@@ -86,6 +88,25 @@ export async function setRequestStatusAction(formData: FormData) {
   const input = parse(z.object({ requestId: z.string().uuid(), status: z.enum(requestStatus.enumValues) }), formData);
   await requestsData.setRequestStatus(viewer, input.requestId, input.status);
   refresh();
+}
+
+// ---- Needs you ----
+
+/** The Undo on the toast after an approval or a finished to-do. */
+export async function undoNeedAction(formData: FormData) {
+  const viewer = await requireViewer();
+  const input = parse(z.object({ kind: z.enum(["approve", "todo", "file"]), id: z.string().uuid() }), formData);
+  await undoNeed(viewer, input.kind, input.id);
+  refresh();
+}
+
+// ---- The person's own settings ----
+
+export async function setSimpleViewAction(on: boolean, goHome: boolean) {
+  const viewer = await requireViewer();
+  await profileData.setSimpleView(viewer, z.boolean().parse(on));
+  refresh();
+  if (goHome) redirect("/portal");
 }
 
 // ---- Messages ----

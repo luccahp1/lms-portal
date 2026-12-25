@@ -59,7 +59,7 @@ export const listNeedsYou = cache(async function listNeedsYou(viewer: Viewer, cl
         id: r.id,
         kind: "approve",
         title: r.title,
-        detail: `Request · ready for you to look over since ${formatDate(r.updatedAt)}`,
+        detail: r.status === "done" ? "Request" : `Request · ready for you to look over since ${formatDate(r.updatedAt)}`,
         href: `/portal/requests/${r.id}`,
         done: r.status === "done",
       })),

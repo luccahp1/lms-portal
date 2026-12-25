@@ -18,6 +18,7 @@ export function AppShell({
   controls,
   account,
   navFoot,
+  view,
   children,
 }: {
   agencyName: string;
@@ -33,6 +34,8 @@ export function AppShell({
   account?: React.ReactNode;
   /** At the bottom of the nav, above Log out. */
   navFoot?: React.ReactNode;
+  /** Changes when the same address shows a different page (Simple view), so it animates in again. */
+  view?: string;
   children: React.ReactNode;
 }) {
   const chip = (
@@ -96,7 +99,7 @@ export function AppShell({
           </div>
         </main>
       </div>
-      <KitMotion />
+      <KitMotion view={view} />
     </>
   );
 }

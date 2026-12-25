@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requestStatus, invoiceStatus } from "@/db/schema";
+import { invoiceStatus, plannedStatus, requestStatus } from "@/db/schema";
 import { assertAdmin, type Viewer } from "@/lib/data/viewer";
 import * as clientsData from "@/lib/data/clients";
 import * as companiesData from "@/lib/data/companies";
@@ -16,6 +16,7 @@ import * as automationAdmin from "@/lib/data/automation-admin";
 import * as documentEmails from "@/lib/data/document-emails";
 import * as invoicesData from "@/lib/data/invoices";
 import * as paymentsData from "@/lib/data/payments";
+import * as plannedData from "@/lib/data/planned";
 import * as onlinePayData from "@/lib/data/online-pay";
 import * as autopayData from "@/lib/data/autopay";
 import * as signupsData from "@/lib/data/signups";
@@ -466,6 +467,69 @@ export const tools: Tool[] = [
     run: async (viewer, { clientId, ...input }) => {
       await updatesData.addWorkLog(viewer, clientId, input);
       return { added: input.title };
+    },
+  }),
+  tool({
+    name: "list_planned_work",
+    description: "What is planned for a client (\"Coming up\" on their Work page and Home), still to be done.",
+    input: z.object({ clientId }),
+    readOnly: true,
+    run: (viewer, { clientId }) => plannedData.listPlanned(viewer, clientId),
+  }),
+  tool({
+    name: "create_planned_work",
+    description: "Add something to a client's \"Coming up\" list. The client sees it, so confirm the wording first.",
+    input: z.object({
+      clientId,
+      title: z.string().trim().min(1).max(200),
+      note: z.string().trim().max(500).default(""),
+      status: z.enum(plannedStatus.enumValues).default("scheduled").describe("waiting_client = we need something from them before we can go on"),
+      whenLabel: z.string().trim().max(40).default("").describe('Loose timing, e.g. "This week" or "January"'),
+      sort: z.number().int().min(0).max(1000).default(0),
+    }),
+    run: (viewer, { clientId, ...input }) => plannedData.createPlanned(viewer, clientId, input),
+  }),
+  tool({
+    name: "update_planned_work",
+    description: "Change something on a client's \"Coming up\" list. Only the fields given change.",
+    input: z.object({
+      plannedId: uuid,
+      title: z.string().trim().min(1).max(200).optional(),
+      note: z.string().trim().max(500).optional(),
+      status: z.enum(plannedStatus.enumValues).optional(),
+      whenLabel: z.string().trim().max(40).optional(),
+      sort: z.number().int().min(0).max(1000).optional(),
+    }),
+    run: (viewer, { plannedId, ...input }) => plannedData.updatePlanned(viewer, plannedId, input),
+  }),
+  tool({
+    name: "complete_planned_work",
+    description: "Planned work is finished: takes it off \"Coming up\" and adds it to the client's work log, which shows in their bell.",
+    input: z.object({
+      plannedId: uuid,
+      tag: z.string().trim().min(1).max(40).describe("Work log category, e.g. SEO, Website, Ads"),
+      doneOn: isoDate.optional(),
+    }),
+    run: (viewer, { plannedId, ...log }) => plannedData.completePlanned(viewer, plannedId, log),
+  }),
+  tool({
+    name: "delete_planned_work",
+    description: "Take something off a client's \"Coming up\" list without doing it.",
+    input: z.object({ plannedId: uuid }),
+    destructive: true,
+    run: async (viewer, { plannedId }) => {
+      await plannedData.deletePlanned(viewer, plannedId);
+      return { deleted: plannedId };
+    },
+  }),
+  tool({
+    name: "set_home_summary",
+    description:
+      "The \"What this means\" line under the last-30-days numbers on a client's Home: one or two plain sentences. Empty hides it, and it hides itself after 45 days, so write a new one each month. The client sees it, so confirm the wording first.",
+    input: z.object({ clientId, text: z.string().trim().max(400) }),
+    run: async (viewer, { clientId, text }) => {
+      await clientsData.setHomeSummary(viewer, clientId, text);
+      return { clientId, homeSummary: text };
     },
   }),
   tool({
@@ -1011,7 +1075,7 @@ export const tools: Tool[] = [
   tool({
     name: "save_todo",
     description:
-      "Add a to-do for the client, or edit one (pass todoId). steps: one step per line. The client sees it on their To-dos page, so confirm the wording first.",
+      "Add a to-do for the client, or edit one (pass todoId). steps: one step per line. The client sees it under Needs you on their Home, so confirm the wording first.",
     input: z.object({
       clientId,
       todoId: uuid.optional(),

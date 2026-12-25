@@ -10,14 +10,14 @@ import { KitIcon } from "./kit";
 type Motion = { reveal: (root?: Element | Document) => void; settle: (root?: Element | Document) => void };
 const motion = () => (globalThis as unknown as { LMSMotion?: Motion }).LMSMotion;
 
-/** Animates each page in once when it is opened. Live refreshes keep the DOM, so they don't replay it. */
-export function KitMotion() {
+/** Animates each page in once when it is opened, or when `view` swaps its content. Live refreshes keep the DOM, so they don't replay it. */
+export function KitMotion({ view }: { view?: string }) {
   const pathname = usePathname();
   const tab = useSearchParams().toString();
   useEffect(() => {
     const main = document.getElementById("main");
     if (main) motion()?.reveal(main);
-  }, [pathname, tab]);
+  }, [pathname, tab, view]);
   return null;
 }
 

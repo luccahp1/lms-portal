@@ -130,16 +130,19 @@ export function KitHead({
   title,
   sub,
   actions,
+  big = false,
 }: {
+  /** Home and Billing open with a larger title. */
+  big?: boolean;
   kicker?: React.ReactNode;
   title: React.ReactNode;
   sub?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="k-ph">
+    <header className={`k-ph k-reveal ${big ? "p-ph--big" : ""}`}>
       <div>
-        {kicker && <div className="k-ph__k k-mono">{kicker}</div>}
+        {kicker && <div className="k-ph__k">{kicker}</div>}
         <h1>{title}</h1>
         {sub && <p>{sub}</p>}
       </div>

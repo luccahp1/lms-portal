@@ -34,6 +34,13 @@ export function nextMonthly(today: string) {
   return { invoiceOn: iso(first), dueOn: iso(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), DUE_DAY))) };
 }
 
+/** The next monthly invoice: what it comes to, when it goes out, and the day it is due or autopay pays it. */
+export function nextInvoice(monthlyCents: number | null, autopayOn: boolean, today: string) {
+  if (!monthlyCents) return null;
+  const { invoiceOn, dueOn } = nextMonthly(today);
+  return { cents: autopayOn ? autopayMonthly(monthlyCents) : monthlyCents, invoiceOn, dueOn, paysOn: autopayOn ? autopayDay(dueOn) : null };
+}
+
 function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 }

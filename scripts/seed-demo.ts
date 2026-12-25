@@ -8,7 +8,7 @@
 import { db, pool } from "@/db";
 import {
   actionItems, agencies, aiAnswers, aiQuestions, autopay, clientAccess, clients, files, invoices, keywordRanks, keywords, messages, monthlyNotes,
-  monthlyReports, payments, requestComments, requests, siteStats, users, workLog, type StatRow,
+  monthlyReports, payments, plannedWork, requestComments, requests, siteStats, users, workLog, type StatRow,
 } from "@/db/schema";
 import { hashPassword } from "@/lib/auth/crypto";
 import { today } from "@/lib/format";
@@ -60,6 +60,8 @@ async function main() {
     .values({
       agencyId, name: "Northridge Plumbing", websiteUrl: "https://example.com", planName: "Website Care", monthlyCents: 34900,
       statsUrl: "https://stats.demo.invalid/counts", statsToken: "demo", dashboardUrl: "https://jobs.demo.invalid", stage: "launched",
+      homeSummary: "more people are finding you on Google and picking up the phone. Most of the new calls came from the water heater page.",
+      homeSummaryAt: new Date(),
     })
     .returning();
   const ids = { agencyId, clientId: plumbing!.id };
@@ -105,6 +107,11 @@ async function main() {
     ...ids, month: `${month}-01`, authorId: alex.id,
     wins: "Water heater page went live\nGallery loads twice as fast", workingOn: "Review requests to recent customers", nextMonth: "A page about frozen pipes",
   });
+  await db.insert(plannedWork).values([
+    { ...ids, title: "Review requests to your recent customers", note: "We’re setting up the text message", status: "in_progress", whenLabel: "This week" },
+    { ...ids, title: "Frozen pipes page", note: "Ready for the cold snap", status: "scheduled", whenLabel: "January" },
+    { ...ids, title: "Photos on your Google profile", note: "Needs the 3 job photos from you", status: "waiting_client", whenLabel: "Once we have them" },
+  ]);
   const report = shiftMonth(month, -1);
   const history = await Promise.all(searches.map(async ([keyword, p]) => ({ keyword, history: p.map((position, m) => ({ month: months[m]!, position })) })));
   await db.insert(monthlyReports).values({

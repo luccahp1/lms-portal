@@ -28,6 +28,10 @@ const clientColumns = {
   reviewUrl: clients.reviewUrl,
   stage: clients.stage,
   dashboardUrl: clients.dashboardUrl,
+  phone: clients.phone,
+  billingEmail: clients.billingEmail,
+  homeSummary: clients.homeSummary,
+  homeSummaryAt: clients.homeSummaryAt,
   createdAt: clients.createdAt,
 };
 
@@ -194,6 +198,22 @@ export async function setReviewSource(viewer: Viewer, clientId: string, url: str
   }
   await db.update(clients).set({ reviewUrl: value }).where(eq(clients.id, id));
   return value;
+}
+
+// The line describes the last 30 days, so an old one would sit under numbers it no longer explains.
+const HOME_SUMMARY_DAYS = 45;
+
+/** "What this means" under the numbers on the client's Home. Empty hides it. */
+export async function setHomeSummary(viewer: Viewer, clientId: string, text: string) {
+  assertAdmin(viewer);
+  const id = await resolveClientId(viewer, clientId);
+  const homeSummary = text.trim();
+  await db.update(clients).set({ homeSummary, homeSummaryAt: homeSummary ? new Date() : null }).where(eq(clients.id, id));
+}
+
+/** The summary while it is fresh, else "". */
+export function currentHomeSummary(client: { homeSummary: string; homeSummaryAt: Date | null }, now = Date.now()) {
+  return client.homeSummaryAt && now - client.homeSummaryAt.getTime() < HOME_SUMMARY_DAYS * 86_400_000 ? client.homeSummary : "";
 }
 
 /** Where the project stands (LMS Dash pushes this). "" hides the project card. */
