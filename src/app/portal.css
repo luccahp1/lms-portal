@@ -170,6 +170,8 @@
 .p-table tbody th { font-weight: 500; }
 .p-table .p-l { text-align: left; }
 .p-month { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 14px; color: var(--ink-2); }
+.p-month a { padding: 10px 6px; font-weight: 600; }
+.p-month a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 .p-month select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .p-ai > li { flex-wrap: wrap; padding: 12px 0; }
 .p-ai .p-list__m { flex: 1 1 300px; }
@@ -196,6 +198,42 @@
 .p-timeline > li { align-items: flex-start; }
 .p-timeline > li:first-child { border-top: 0; }
 .p-timeline .p-dot { margin-top: 5px; }
+
+/* ── messages ───────────────────────────────────────── */
+.p-thread { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* Reversed so a long thread opens at its newest message. */
+.p-thread__scroll { display: flex; flex-direction: column-reverse; max-height: min(62vh, 640px); overflow-y: auto; background: color-mix(in srgb, var(--bg) 40%, var(--surface)); }
+.p-thread__scroll:focus-visible { outline-offset: -3px; }
+.p-thread ol { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 22px; list-style: none; }
+.p-thread li { display: flex; align-items: flex-end; gap: 10px; animation: p-rise .3s ease both; }
+.p-thread li.is-mine { flex-direction: row-reverse; }
+.p-thread li.p-thread__none { justify-content: center; padding: 24px 0; color: var(--p-quiet); }
+.p-thread li .p-av { width: 32px; height: 32px; }
+.p-thread li > div { max-width: min(560px, 82%); padding: 12px 14px; border-radius: 14px; background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.p-thread li.is-mine > div { background: var(--p-hero); color: var(--p-hero-ink); }
+.p-thread li small { display: block; margin-bottom: 4px; font-size: 12px; opacity: .82; }
+.p-compose { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px; border-top: 1px solid var(--line); }
+.p-compose label { flex: 1 1 340px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.p-compose textarea { padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); color: var(--ink); font: 400 14px/1.5 var(--font-body); resize: vertical; }
+.p-compose textarea::placeholder { color: var(--p-quiet); }
+.p-compose > p { flex-basis: 100%; }
+.p-compose > p button { min-height: 32px; padding: 0 6px; border: 0; background: none; color: var(--forest); font: 600 13px var(--font-body); cursor: pointer; }
+
+/* ── files ──────────────────────────────────────────── */
+.p-ext { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--forest-tint); color: var(--forest-deep); font-size: 11px; font-weight: 700; }
+.p-files > li { flex-wrap: wrap; }
+.p-files > li:first-child { border-top: 0; }
+.p-files .p-list__m { flex: 1 1 200px; }
+.p-dl { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 9px; color: var(--ink-2); transition: border-color .18s ease, color .18s ease; }
+.p-dl:hover { border-color: var(--forest); color: var(--forest); }
+.p-ok { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.p-ok__view { width: 220px; height: 150px; flex: none; display: grid; place-items: center; border-radius: 12px; overflow: hidden; background: var(--surface-2); color: var(--ink-2); font: 800 26px var(--font-display); text-decoration: none; }
+.p-ok__view img { width: 100%; height: 100%; object-fit: contain; }
+.p-ok__m { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.p-ok__k { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--p-jay); }
+.p-ok__a { display: flex; flex-wrap: wrap; gap: 10px; }
+.p-brand + .p-brand { margin-top: 20px; }
+.p-brand h3 { margin: 0 0 10px; font: 700 15px var(--font-body); }
 
 /* ── home ───────────────────────────────────────────── */
 .p-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -259,6 +297,7 @@
 /* ── motion: every element is drawn in its final look; only the start is in from {} ── */
 @keyframes p-pop { from { opacity: 0; transform: scale(.7); } }
 @keyframes p-grow { from { transform: scaleX(0); } }
+@keyframes p-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes p-toast { from { opacity: 0; transform: translateY(-10px); } }
 
 @media (prefers-reduced-motion: reduce) {

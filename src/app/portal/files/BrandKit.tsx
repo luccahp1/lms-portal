@@ -1,7 +1,7 @@
 import type { Viewer } from "@/lib/data/viewer";
 import { isInlineImage, listFiles } from "@/lib/data/files";
-import { formatBytes } from "@/lib/format";
-import { buttonClass, Card, CardTitle, Empty } from "@/components/ui";
+import { Panel } from "@/components/portal";
+import { FileList } from "@/components/features/FileList";
 
 type BrandFile = Awaited<ReturnType<typeof listFiles>>[number];
 
@@ -20,25 +20,10 @@ function Preview({ file }: { file: BrandFile }) {
       <img
         src={`/files/${file.id}?view=1`}
         alt={file.name}
-        className="w-full rounded-lg border border-line bg-[repeating-conic-gradient(#f1f1f4_0%_25%,#fff_0%_50%)] bg-[length:16px_16px] object-contain shadow-sm"
+        className="h-44 w-full rounded-lg border border-line bg-[repeating-conic-gradient(#f1f1f4_0%_25%,#fff_0%_50%)] bg-[length:16px_16px] object-contain shadow-sm"
       />
       <figcaption className="text-[13px] text-muted">{file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]/g, " ")}</figcaption>
     </figure>
-  );
-}
-
-function Downloads({ files }: { files: BrandFile[] }) {
-  return (
-    <ul className="flex flex-col">
-      {files.map((f) => (
-        <li key={f.id} className="flex items-center justify-between gap-3 border-t border-subtle py-2.5 first:border-t-0">
-          <span className="min-w-0 truncate">{f.name}</span>
-          <a href={`/files/${f.id}`} className={buttonClass("secondary")}>
-            Download <span className="text-xs text-muted">{formatBytes(f.sizeBytes)}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -50,50 +35,34 @@ export async function BrandKit({ viewer }: { viewer: Viewer }) {
   for (const f of [...files].sort((a, b) => order(a.name).localeCompare(order(b.name)))) groups[kindOf(f)].push(f);
   const images = (list: BrandFile[]) => list.filter((f) => isInlineImage(f.mimeType));
 
+  const parts = [
+    { title: "Logos", files: groups.logo, cols: "sm:grid-cols-3", note: null },
+    {
+      title: "Business card",
+      files: groups.card,
+      cols: "sm:grid-cols-2",
+      note: "The print-ready files are below. Send them to any printer, or ask us to reorder for you.",
+    },
+    { title: "Other brand files", files: groups.other, cols: "sm:grid-cols-3", note: null },
+  ].filter((p) => p.files.length > 0);
+
   return (
-    <section id="brand" className="flex flex-col gap-4">
-      <h2 className="p-h2">Brand kit</h2>
-      {files.length === 0 && (
-        <Card>
-          <Empty>Your brand files will appear here once they’re ready.</Empty>
-        </Card>
-      )}
-
-      {groups.card.length > 0 && (
-        <Card>
-          <CardTitle>Business card</CardTitle>
-          <div className="grid gap-5 sm:grid-cols-2">
-            {images(groups.card).map((f) => (
-              <Preview key={f.id} file={f} />
-            ))}
-          </div>
-          <p className="mt-4 mb-1 text-[13px] text-muted">
-            The print-ready files are below. Send them to any printer, or ask us to reorder for you.
-          </p>
-          <Downloads files={groups.card} />
-        </Card>
-      )}
-
-      {groups.logo.length > 0 && (
-        <Card>
-          <CardTitle>Logos</CardTitle>
-          <div className="grid gap-5 sm:grid-cols-3">
-            {images(groups.logo).map((f) => (
-              <Preview key={f.id} file={f} />
-            ))}
-          </div>
-          <div className="mt-4">
-            <Downloads files={groups.logo} />
-          </div>
-        </Card>
-      )}
-
-      {groups.other.length > 0 && (
-        <Card>
-          <CardTitle>Other brand files</CardTitle>
-          <Downloads files={groups.other} />
-        </Card>
-      )}
-    </section>
+    <Panel id="brand" title="Brand kit">
+      {parts.length === 0 && <p className="p-note">Your brand files will appear here once they’re ready.</p>}
+      {parts.map((p) => (
+        <div key={p.title} className="p-brand">
+          <h3>{p.title}</h3>
+          {images(p.files).length > 0 && (
+            <div className={`grid gap-5 ${p.cols}`}>
+              {images(p.files).map((f) => (
+                <Preview key={f.id} file={f} />
+              ))}
+            </div>
+          )}
+          {p.note && <p className="p-sub">{p.note}</p>}
+          <FileList files={p.files} viewerRole="client" />
+        </div>
+      ))}
+    </Panel>
   );
 }

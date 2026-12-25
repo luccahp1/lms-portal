@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireClient } from "@/lib/auth/session";
 import { listReports } from "@/lib/data/monthly-reports";
 import { getSiteStats } from "@/lib/data/stats";
@@ -41,7 +42,18 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
     <>
       <Head actions={<PrintButton />} />
       <PageTabs label="Results" current={current} tabs={TABS}>
-        <MonthPicker month={month} months={months.map((m) => ({ value: m, label: formatMonthKey(m) }))} />
+        {viewer.previewBy ? (
+          // Form controls are off in "View as client", links are not.
+          <span className="p-month">
+            {months.slice(0, 6).map((m) => (
+              <Link key={m} href={`/portal/results?month=${m}`} aria-current={m === month ? "page" : undefined}>
+                {formatMonthKey(m).slice(0, 3)}
+              </Link>
+            ))}
+          </span>
+        ) : (
+          <MonthPicker month={month} months={months.map((m) => ({ value: m, label: formatMonthKey(m) }))} />
+        )}
       </PageTabs>
       <ReportTab viewer={viewer} month={month} stats={stats} report={reports.find((r) => r.month === month)} />
     </>

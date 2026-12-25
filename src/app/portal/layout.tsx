@@ -16,7 +16,6 @@ import { CompanySwitcher } from "@/components/CompanySwitcher";
 import { showProjectTracker } from "@/components/features/ProjectTracker";
 import { TeamCard } from "@/components/features/Team";
 import { SimpleSwitch } from "@/components/SimpleSwitch";
-import { Toaster } from "@/components/Toast";
 
 function PreviewBanner({ clientName, personName }: { clientName: string; personName: string }) {
   return (
@@ -105,7 +104,6 @@ export default async function PortalLayout({ children }: { children: React.React
       banner={viewer.previewBy && <PreviewBanner clientName={client.name} personName={viewer.name} />}
     >
       <LiveRefresh />
-      <Toaster />
       {viewer.previewBy ? (
         // Look, don't touch: every form and button in the preview is disabled.
         <fieldset disabled className="contents">

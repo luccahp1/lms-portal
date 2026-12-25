@@ -111,11 +111,21 @@ export async function setSimpleViewAction(on: boolean, goHome: boolean) {
 
 // ---- Messages ----
 
-export async function sendMessageAction(formData: FormData) {
+export async function sendMessageAction(formData: FormData): Promise<ActionState> {
   const viewer = await requireViewer();
-  const input = parse(z.object({ body: z.string().trim().min(1).max(5000), clientId: optionalId }), formData);
-  await messagesData.sendMessage(viewer, input.body, input.clientId);
+  const input = parse(z.object({ body: z.string().trim().max(5000), clientId: optionalId }), formData);
+  // A file sent with a message goes to Files, and the message says so.
+  const file = formData.get("file");
+  const attached = file instanceof File && file.size > 0 ? file : null;
+  if (!input.body && !attached) return { error: "Write a message first." };
+  if (attached) {
+    const error = await storeUpload(viewer, attached, { needsApproval: false, folder: "" }, input.clientId);
+    if (error) return { error };
+  }
+  const body = [input.body, attached && `Attached: ${attached.name.slice(0, 255)} (see Files)`].filter(Boolean).join("\n\n");
+  await messagesData.sendMessage(viewer, body, input.clientId);
   refresh();
+  return { ok: true };
 }
 
 /** The client has the message thread open. */
@@ -127,30 +137,34 @@ export async function markMessagesSeenAction() {
 
 // ---- Files ----
 
+/** Stores an uploaded file. Returns what to tell the person when it can't be. */
+async function storeUpload(
+  viewer: Viewer,
+  file: File,
+  options: { needsApproval: boolean; folder: filesData.Folder },
+  clientId?: string,
+): Promise<string | undefined> {
+  if (file.size > filesData.MAX_UPLOAD_BYTES) return "Files can be up to 25 MB.";
+  try {
+    const data = Buffer.from(await file.arrayBuffer());
+    await filesData.uploadFile(viewer, { name: file.name.slice(0, 255), mimeType: file.type, data, ...options }, clientId);
+  } catch (err) {
+    if (err instanceof filesData.StorageFullError) return "File storage is full. Ask your agency to make room before uploading more.";
+    throw err;
+  }
+}
+
 export async function uploadFileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await requireViewer();
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a file to upload." };
-  if (file.size > filesData.MAX_UPLOAD_BYTES) return { error: "Files can be up to 25 MB." };
-  const clientId = optionalId.parse(formData.get("clientId") ?? undefined);
-  try {
-    await filesData.uploadFile(
-      viewer,
-      {
-        name: file.name.slice(0, 255),
-        mimeType: file.type,
-        data: Buffer.from(await file.arrayBuffer()),
-        needsApproval: formData.get("needsApproval") === "on",
-        folder: formData.get("folder") === "brand" ? "brand" : "",
-      },
-      clientId,
-    );
-  } catch (err) {
-    if (err instanceof filesData.StorageFullError) {
-      return { error: "File storage is full. Ask your agency to make room before uploading more." };
-    }
-    throw err;
-  }
+  const error = await storeUpload(
+    viewer,
+    file,
+    { needsApproval: formData.get("needsApproval") === "on", folder: formData.get("folder") === "brand" ? "brand" : "" },
+    optionalId.parse(formData.get("clientId") ?? undefined),
+  );
+  if (error) return { error };
   refresh();
   return { ok: true };
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { logout } from "@/app/(auth)/actions";
 import { initials } from "@/lib/format";
 import { KitMotion, MenuButton, Scrim, ThemeToggle } from "./KitClient";
+import { Toaster } from "./Toast";
 import { NavLinks, type NavGroup } from "./NavLinks";
 
 /**
@@ -99,6 +100,7 @@ export function AppShell({
           </div>
         </main>
       </div>
+      <Toaster />
       <KitMotion view={view} />
     </>
   );
