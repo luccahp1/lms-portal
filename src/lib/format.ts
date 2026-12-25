@@ -1,4 +1,4 @@
-import type { FileApproval, InvoiceStatus, RequestStatus } from "@/db/schema";
+import type { FileApproval, RequestStatus } from "@/db/schema";
 
 export type Tone = "good" | "warn" | "info" | "neutral";
 
@@ -7,12 +7,6 @@ export const requestStatusLabel: Record<RequestStatus, { label: string; tone: To
   in_progress: { label: "In progress", tone: "info" },
   review: { label: "Ready for review", tone: "warn" },
   done: { label: "Done", tone: "good" },
-};
-
-export const invoiceStatusLabel: Record<InvoiceStatus, { label: string; tone: Tone }> = {
-  draft: { label: "Draft", tone: "neutral" },
-  sent: { label: "Due", tone: "warn" },
-  paid: { label: "Paid", tone: "good" },
 };
 
 export const fileApprovalLabel: Record<FileApproval, { label: string; tone: Tone } | null> = {

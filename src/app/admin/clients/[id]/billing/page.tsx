@@ -19,7 +19,9 @@ export default async function ClientBilling({ params }: { params: Promise<{ id: 
         <p className="mb-4 text-muted">Drafts are hidden from the client. Mark it sent when it should show up on their Billing page.</p>
         <InvoiceForm clientId={id} />
       </Card>
-      <InvoiceTable invoices={invoices} admin today={today()} />
+      <section className="p-card">
+        <InvoiceTable invoices={invoices} admin today={today()} />
+      </section>
       <Card>
         <CardTitle>Autopay</CardTitle>
         <p className="text-muted">

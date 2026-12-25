@@ -4,9 +4,10 @@ import { balance, listInvoices } from "@/lib/data/invoices";
 import { listPayments } from "@/lib/data/payments";
 import { clientPayState, confirmReturn, markInvoicesViewed, type CheckoutOutcome } from "@/lib/data/online-pay";
 import { confirmAutopayReturn, getAutopay, type SetupOutcome } from "@/lib/data/autopay";
-import { autopayDay, autopayMonthly, lateFees, nextMonthly } from "@/lib/billing";
-import { formatDate, formatMoney, today } from "@/lib/format";
-import { Count, Delta, KitCard, KitHead, KitPill, KitTile } from "@/components/kit";
+import { autopayDay, lateFees, nextInvoice } from "@/lib/billing";
+import { formatDate, formatDay, formatMoney, today } from "@/lib/format";
+import { Count, KitHead, KitPill } from "@/components/kit";
+import { Panel } from "@/components/portal";
 import { InvoiceTable } from "@/components/features/InvoiceTable";
 import { BillingFaq } from "@/components/features/BillingFaq";
 import { AutopayCard } from "@/components/features/AutopayCard";
@@ -61,24 +62,29 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const now = today();
   const b = balance(invoices, now, client.creditCents);
   const late = client.lateFees ? lateFees(b.open, now) : { cents: 0, perMonthCents: 0 };
-  const monthly = nextMonthly(now);
-  const last = payments[0];
+  const monthly = nextInvoice(client.monthlyCents, autoOn, now);
+  const year = now.slice(0, 4);
+  const paidThisYear = payments.filter((p) => p.paidOn.startsWith(year));
 
   return (
     <>
-      <KitHead title="Billing" sub="What you owe, what you've paid, and every invoice." />
+      <KitHead
+        big
+        title="Billing"
+        sub="What you owe us, what you've paid, and every invoice. Billing your own customers lives in Invoicing, under Your tools."
+      />
       {thanks && (
         <div className="k-notice" role="status">
           <div className="k-notice__m">{thanks}</div>
         </div>
       )}
       {payError && (
-        <p className="k-late mb-4" role="alert">
+        <p className="k-late" role="alert">
           {payError}
         </p>
       )}
       {pay.failed.map((f) => (
-        <p className="k-late mb-4" role="alert" key={f.id}>
+        <p className="k-late" role="alert" key={f.id}>
           {f.auto ? (
             <>
               Autopay couldn&apos;t pay invoice {f.invoiceNumbers[0]} ({formatMoney(f.amountCents)}){f.problem ? `: ${f.problem}` : "."} Please pay it below, and check
@@ -89,75 +95,42 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           )}
         </p>
       ))}
-      <div className="k-grid">
-        <KitCard
-          c="forest"
-          icon="bill"
-          title="Your balance"
-          sub={b.owing === 0 ? "You're all paid up. Thank you!" : b.overdueCount ? `${formatMoney(b.overdue)} past due` : b.nextDue ? `Next payment due ${formatDate(b.nextDue)}` : "Due now"}
-          span="k-s8"
-          still
-          id="pay"
-        >
-          <div className="k-tiles">
-            <KitTile
-              label="Balance left"
-              delta={b.overdueCount ? <Delta dir="down">past due</Delta> : b.owing === 0 ? <span className="k-tile__d k-up">All paid up</span> : undefined}
-            >
-              <Count value={b.owing / 100} format="cents" />
-            </KitTile>
-            <KitTile label="Paid so far" delta={last ? <span className="k-tile__d k-flat">Last {formatMoney(last.amountCents)}, {formatDate(last.paidOn)}</span> : undefined}>
-              <Count value={b.paid / 100} format="cents" />
-            </KitTile>
-            {client.monthlyCents ? (
-              <KitTile
-                label={autoOn ? "Monthly, with autopay" : "Monthly"}
-                delta={
-                  <span className="k-tile__d k-flat">
-                    Next invoice {formatDate(monthly.invoiceOn)}, {autoOn ? `paid automatically ${formatDate(autopayDay(monthly.dueOn))}` : `due ${formatDate(monthly.dueOn)}`}
-                  </span>
-                }
-              >
-                <Count value={(autoOn ? autopayMonthly(client.monthlyCents) : client.monthlyCents) / 100} format="cents" />
-              </KitTile>
-            ) : null}
-          </div>
-          {b.open.length > 0 && (
-            <div className="k-rows">
-              {b.open.map((i) => (
-                <div className="k-row flex-wrap sm:flex-nowrap" key={i.number} id={`pay-${i.number}`}>
-                  <span className="k-dot" />
-                  <div className="k-row__m">
-                    <b>{i.description || `Invoice ${i.number}`}</b>
-                    <small>
-                      {i.number} · due {formatDate(i.dueOn)}
-                    </small>
-                  </div>
-                  <div className="k-row__r">
-                    {covered.has(i.number) ? (
-                      <KitPill tone="jay">Processing</KitPill>
-                    ) : autoOn && autopayDay(i.dueOn) >= now ? (
-                      <KitPill tone="good">Autopay {formatDate(autopayDay(i.dueOn))}</KitPill>
-                    ) : i.dueOn < now ? (
-                      <KitPill tone="bad">Overdue</KitPill>
-                    ) : i.partPaid ? (
-                      <KitPill tone="jay">Part paid</KitPill>
-                    ) : null}
-                    <b>{formatMoney(i.leftCents)}</b>
-                  </div>
-                  {canPay && !covered.has(i.number) && (
-                    // Its own full-width line on a phone, so the invoice name keeps its room.
-                    <form action="/portal/billing/pay" method="post" className="w-full sm:w-auto">
-                      <input type="hidden" name="invoice" value={i.number} />
-                      <button type="submit" className="k-btn k-btn--sm w-full sm:w-auto" aria-label={`Pay invoice ${i.number}, ${formatMoney(i.leftCents)}`}>
-                        Pay<span className="sm:hidden">&nbsp;{formatMoney(i.leftCents)}</span>
-                      </button>
-                    </form>
-                  )}
+      {b.open.length > 0 && (
+        <Panel id="pay" title="To pay" sub={b.overdueCount ? `${formatMoney(b.overdue)} past due` : b.nextDue ? `Next payment due ${formatDate(b.nextDue)}` : "Due now"}>
+          <div className="k-rows">
+            {b.open.map((i) => (
+              <div className="k-row flex-wrap sm:flex-nowrap" key={i.number} id={`pay-${i.number}`}>
+                <span className="k-dot" />
+                <div className="k-row__m">
+                  <b>{i.description || `Invoice ${i.number}`}</b>
+                  <small>
+                    {i.number} · due {formatDate(i.dueOn)}
+                  </small>
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="k-row__r">
+                  {covered.has(i.number) ? (
+                    <KitPill tone="jay">Processing</KitPill>
+                  ) : autoOn && autopayDay(i.dueOn) >= now ? (
+                    <KitPill tone="good">Autopay {formatDate(autopayDay(i.dueOn))}</KitPill>
+                  ) : i.dueOn < now ? (
+                    <KitPill tone="bad">Overdue</KitPill>
+                  ) : i.partPaid ? (
+                    <KitPill tone="jay">Part paid</KitPill>
+                  ) : null}
+                  <b>{formatMoney(i.leftCents)}</b>
+                </div>
+                {canPay && !covered.has(i.number) && (
+                  // Its own full-width line on a phone, so the invoice name keeps its room.
+                  <form action="/portal/billing/pay" method="post" className="w-full sm:w-auto">
+                    <input type="hidden" name="invoice" value={i.number} />
+                    <button type="submit" className="k-btn k-btn--sm w-full sm:w-auto" aria-label={`Pay invoice ${i.number}, ${formatMoney(i.leftCents)}`}>
+                      Pay<span className="sm:hidden">&nbsp;{formatMoney(i.leftCents)}</span>
+                    </button>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
           {canPay && b.open.length > 1 && !pay.balanceBusy && (
             <form action="/portal/billing/pay" method="post" className="k-acts mt-3">
               <input type="hidden" name="all" value="1" />
@@ -166,71 +139,106 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               </button>
             </form>
           )}
-          {canPay && b.owing > 0 && (
+          {canPay && (
             <p className="k-note mt-2">
               Pay by card, Apple Pay, Google Pay or bank debit (pre-authorized debit from a Canadian bank account) on Stripe&apos;s secure page.
               {pay.testMode && <strong> Test mode: only Stripe test cards work, and no money moves.</strong>}
             </p>
           )}
-          {b.credit > 0 && <p className="k-note">You have a credit of {formatMoney(b.credit)}. It comes off your next invoice.</p>}
           {late.cents > 0 && (
             <p className="k-late">
               {formatMoney(late.cents)} is more than 30 days past due. Interest of 2% a month ({formatMoney(late.perMonthCents)}) can apply.
             </p>
           )}
-          {b.owing > 0 && agency.paymentInstructions && (
+          {agency.paymentInstructions && (
             <p className="k-note">
               <strong>{canPay ? "Or pay another way:" : "How to pay:"}</strong> {agency.paymentInstructions}
             </p>
           )}
-        </KitCard>
+        </Panel>
+      )}
 
-        <KitCard c="jay" icon="history" title="Payments" sub="Every payment we've received" span="k-s4" still id="payments">
-          {payments.length || pay.pending.length ? (
-            <div className="k-rows">
-              {pay.pending.map((p) => (
-                <div className="k-row" key={p.id}>
-                  <div className="k-row__m">
-                    <b>{formatMoney(p.amountCents)}</b>
-                    <small>
-                      {formatDate(p.paidOn ?? new Date(p.createdAt))} · {p.method || "Online"}
-                      {p.kind === "invoice" ? ` · ${p.invoiceNumbers[0]}` : " · Full balance"}
-                    </small>
-                  </div>
-                  <div className="k-row__r">
-                    <KitPill tone="jay">{PENDING_LABEL[p.status] ?? "Processing"}</KitPill>
-                  </div>
-                </div>
-              ))}
-              {payments.slice(0, 8).map((p) => (
-                <div className="k-row" key={p.id}>
-                  <div className="k-row__m">
-                    <b>{formatMoney(p.amountCents)}</b>
-                    <small>
-                      {formatDate(p.paidOn)}
-                      {p.note ? ` · ${p.note}` : ""}
-                    </small>
-                  </div>
-                  <div className="k-row__r">
-                    <KitPill tone="good">Received</KitPill>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="k-note">Payments show here as soon as we receive them.</p>
-          )}
-        </KitCard>
-
-        {(auto.available || auto.status !== "off") && (
-          <AutopayCard autopay={auto} monthlyCents={client.monthlyCents} open={b.open} covered={pay.covered} today={now} testMode={pay.testMode} />
-        )}
-
-        <div className="k-s12 k-reveal" id="invoices">
-          <InvoiceTable invoices={invoices} today={now} processing={pay.covered} />
+      <div className="p-figures k-reveal" id={b.open.length ? undefined : "pay"}>
+        <div>
+          <span>Balance</span>
+          <b>
+            <Count value={b.owing / 100} format="cents" />
+          </b>
+          <small className={b.overdueCount ? "is-late" : b.owing === 0 ? "is-good" : undefined}>
+            {b.overdueCount ? `${formatMoney(b.overdue)} past due` : b.owing === 0 ? "All paid up. Thank you!" : b.nextDue ? `Due ${formatDate(b.nextDue)}` : "Due now"}
+          </small>
+          {b.credit > 0 && <small>You have a credit of {formatMoney(b.credit)}. It comes off your next invoice.</small>}
         </div>
+        {monthly && (
+          <div>
+            <span>{autoOn ? "Monthly, with autopay" : "Monthly"}</span>
+            <b>
+              <Count value={monthly.cents / 100} format="cents" />
+            </b>
+            <small>
+              Next invoice {formatDay(monthly.invoiceOn)}, {monthly.paysOn ? `paid ${formatDay(monthly.paysOn)}` : `due ${formatDay(monthly.dueOn)}`}
+            </small>
+          </div>
+        )}
+        <div>
+          <span>Paid in {year}</span>
+          <b>
+            <Count value={paidThisYear.reduce((sum, p) => sum + p.amountCents, 0) / 100} format="cents" />
+          </b>
+          <small>
+            {paidThisYear.length} {paidThisYear.length === 1 ? "payment" : "payments"}
+          </small>
+        </div>
+      </div>
 
-        <BillingFaq monthlyCents={client.monthlyCents} />
+      <div className="p-aside">
+        <div>
+          <Panel id="invoices" title="Invoices">
+            <InvoiceTable invoices={invoices} today={now} processing={pay.covered} />
+          </Panel>
+          <Panel id="payments" title="Payments" sub="Every payment we've received">
+            {payments.length || pay.pending.length ? (
+              <div className="k-rows">
+                {pay.pending.map((p) => (
+                  <div className="k-row" key={p.id}>
+                    <div className="k-row__m">
+                      <b>{formatMoney(p.amountCents)}</b>
+                      <small>
+                        {formatDate(p.paidOn ?? new Date(p.createdAt))} · {p.method || "Online"}
+                        {p.kind === "invoice" ? ` · ${p.invoiceNumbers[0]}` : " · Full balance"}
+                      </small>
+                    </div>
+                    <div className="k-row__r">
+                      <KitPill tone="jay">{PENDING_LABEL[p.status] ?? "Processing"}</KitPill>
+                    </div>
+                  </div>
+                ))}
+                {payments.slice(0, 8).map((p) => (
+                  <div className="k-row" key={p.id}>
+                    <div className="k-row__m">
+                      <b>{formatMoney(p.amountCents)}</b>
+                      <small>
+                        {formatDate(p.paidOn)}
+                        {p.note ? ` · ${p.note}` : ""}
+                      </small>
+                    </div>
+                    <div className="k-row__r">
+                      <KitPill tone="good">Received</KitPill>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="k-note">Payments show here as soon as we receive them.</p>
+            )}
+          </Panel>
+        </div>
+        <aside>
+          {(auto.available || auto.status !== "off") && (
+            <AutopayCard autopay={auto} monthlyCents={client.monthlyCents} open={b.open} covered={pay.covered} today={now} testMode={pay.testMode} />
+          )}
+          <BillingFaq monthlyCents={client.monthlyCents} />
+        </aside>
       </div>
     </>
   );

@@ -1,10 +1,10 @@
-import { KitCard } from "@/components/kit";
+import { Panel } from "@/components/portal";
 import { faqItems } from "@/lib/billing";
 
-/** Billing questions and answers, at the bottom of the Billing page. */
+/** Billing questions and answers, beside the invoices on Billing. */
 export function BillingFaq({ monthlyCents }: { monthlyCents: number | null | undefined }) {
   return (
-    <KitCard c="jay" icon="chat" title="Billing questions" sub="How billing works under your agreement" span="k-s12" still>
+    <Panel title="Billing questions" sub="How billing works under your agreement">
       <div className="k-faq">
         {faqItems(monthlyCents).map((i) => (
           <details key={i.q}>
@@ -13,6 +13,6 @@ export function BillingFaq({ monthlyCents }: { monthlyCents: number | null | und
           </details>
         ))}
       </div>
-    </KitCard>
+    </Panel>
   );
 }

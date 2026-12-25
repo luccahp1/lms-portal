@@ -14,6 +14,17 @@ export async function listInvoices(viewer: Viewer, clientId?: string) {
   return db.select().from(invoices).where(where).orderBy(desc(invoices.issuedOn), desc(invoices.createdAt));
 }
 
+/** One invoice by its number. A client only finds their own open company's, and never a draft. */
+export async function getInvoice(viewer: Viewer, number: string) {
+  const id = await resolveClientId(viewer);
+  const [row] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.clientId, id), eq(invoices.number, number), ne(invoices.status, "draft")));
+  if (!row) throw new NotFoundError();
+  return row;
+}
+
 export async function createInvoice(
   viewer: Viewer,
   clientId: string,

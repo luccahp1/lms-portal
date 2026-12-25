@@ -87,9 +87,11 @@ h3 {
   }
   /* The month's report on a single sheet. */
   .p-col {
+    max-width: none;
+  }
+  .p-col:has(.p-three) {
     zoom: 0.62;
     gap: 14px;
-    max-width: none;
   }
   .p-col .p-kpis {
     grid-template-columns: repeat(4, minmax(0, 1fr));
