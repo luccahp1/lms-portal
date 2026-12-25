@@ -19,13 +19,13 @@ import { SimpleSwitch } from "@/components/SimpleSwitch";
 
 function PreviewBanner({ clientName, personName }: { clientName: string; personName: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-warn/30 bg-warn-bg px-4 py-3 text-[14px] text-warn">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-warn/30 bg-warn-bg px-4 py-3 text-[14px] text-ink">
       <span>
         <strong>Preview</strong> of {clientName}, seen as {personName}. Forms are switched off, so nothing you click
         here changes anything.
       </span>
       {/* A plain link, not <Link>: the route handler clears the cookie and redirects. */}
-      <a href="/portal/exit-preview" className="font-semibold whitespace-nowrap underline">
+      <a href="/portal/exit-preview" className="flex min-h-11 items-center font-semibold whitespace-nowrap underline">
         Exit preview
       </a>
     </div>

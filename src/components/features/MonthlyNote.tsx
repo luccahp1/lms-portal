@@ -13,7 +13,7 @@ export function MonthlyNote({ note, agencyName }: { note: Note | null; agencyNam
   }
   const sections = [
     { label: "Done this month", tone: "text-good", items: lines(note.wins) },
-    { label: "Working on", tone: "text-warn", items: lines(note.workingOn) },
+    { label: "Working on", tone: "text-ink", items: lines(note.workingOn) },
     { label: "Next month", tone: "text-accent", items: lines(note.nextMonth) },
   ].filter((s) => s.items.length > 0);
 

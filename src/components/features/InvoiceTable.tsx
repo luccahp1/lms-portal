@@ -41,7 +41,7 @@ export function InvoiceTable({
         <thead>
           <tr>
             <th scope="col">Invoice</th>
-            <th scope="col">Issued</th>
+            <th scope="col" className="p-issued">Issued</th>
             <th scope="col">Due</th>
             <th scope="col">Amount</th>
             <th scope="col">Status</th>
@@ -60,7 +60,7 @@ export function InvoiceTable({
                   <b>{inv.number}</b>
                   {inv.description && <small>{inv.description}</small>}
                 </th>
-                <td>{formatDate(inv.issuedOn)}</td>
+                <td className="p-issued">{formatDate(inv.issuedOn)}</td>
                 <td>{formatDate(inv.dueOn)}</td>
                 <td>
                   {formatMoney(inv.amountCents)}

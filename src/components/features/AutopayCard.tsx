@@ -69,7 +69,7 @@ export function AutopayCard({ autopay, monthlyCents, open, covered, today, testM
             </form>
           </div>
           <details className="mt-3">
-            <summary className="k-note cursor-pointer">Turn off autopay</summary>
+            <summary className="k-note cursor-pointer py-3">Turn off autopay</summary>
             <p className="k-note mt-2">
               You&apos;ll pay each invoice yourself from this page{saving > 0 ? `, and the ${PCT} discount ends from your next monthly invoice` : ""}. Your saved{" "}
               {autopay.label} is removed.

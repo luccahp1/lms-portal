@@ -161,7 +161,8 @@
 .p-bars li > i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-2); }
 .p-bars li > i > i { display: block; height: 6px; border-radius: 3px; background: var(--forest); transform-origin: left; animation: p-grow .7s cubic-bezier(.3, .7, .2, 1) both; }
 .p-three .p-h2 { font-size: 16px; }
-.p-scroll { overflow-x: auto; }
+/* relative keeps screen-reader-only labels inside the scroll box. */
+.p-scroll { position: relative; overflow-x: auto; }
 .p-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .p-table th, .p-table td { padding: 12px 0 12px 16px; text-align: right; white-space: nowrap; }
 .p-table th:first-child { padding-left: 0; text-align: left; white-space: normal; }
@@ -340,6 +341,11 @@
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 @media (max-width: 560px) {
+  .p-table .p-issued { display: none; }
+  .p-table th, .p-table td { padding-left: 12px; }
+  .p-pdf { min-height: 44px; }
+  .p-need__m > a { display: flex; align-items: center; min-height: 44px; }
+  .p-need details summary, .p-more > summary { padding-block: 12px; }
   .p-fields { grid-template-columns: minmax(0, 1fr); }
   .k-band { gap: 8px; padding: 0 12px; }
   .k-chip__t { display: none; }
