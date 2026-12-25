@@ -199,6 +199,8 @@ describe("scheduled client emails", () => {
     const a = await invoice(agency.id, clientA.client.id);
     await runClientEmails(at("2026-12-01"));
     expect(catcher.messages[0]!.subject).toBe("Your December invoice (paid by autopay)");
+    // The send log records the real clock; put it on the day this test pretends it is.
+    await db.update(emailSends).set({ sentAt: at("2026-12-01") }).where(eq(emailSends.clientId, clientA.client.id));
     await runClientEmails(at("2026-12-13"));
     expect(catcher.messages[1]!.subject).toBe(`Autopay will pay invoice ${a.number} on Dec 15, 2026`);
     expect(catcher.messages[1]!.text).toContain("Visa ending 4242");

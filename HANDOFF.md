@@ -1,5 +1,28 @@
 # Handoff
 
+## 2026-12-25: Portal v2 (in progress on `portal-v2`)
+
+Brief: `design/portal-v2-brief.md`. Approved design: `design/portal-v2.dc.html`. Each phase is one
+commit or more, pushed as it lands. Order, and what each one touches:
+
+1. **Shell and menu.** New sidebar groups with counts, account chip opens Settings, old addresses
+   redirect (`/portal/reports`, `/rankings`, `/requests`, `/todos`, `/brand`) and keep `?month=` and `#anchors`.
+2. **Needs you.** `listNeedsYou` merges open to-dos, requests in review and files to approve. Undo is a
+   reverse action that only works for a short time, for the person who did it.
+3. **Home.** Greeting, Needs you, 30-day website numbers, chart with work markers, "What this means"
+   (`home_summary`, written by us), rankings, billing, what we did, coming up.
+4. **Simple view.** `users.simple_view`, per login.
+5. **Results.** Monthly report, rankings and AI answers in one page with tabs; one-page print.
+6. **Work.** `planned_work` table with MCP tools; tabs Coming up, What we did, Requests.
+7. **Messages and Files.** Bubbles and composer; approvals, brand kit and all files on one page.
+8. **Billing.** Paying stays on top and works as before; three numbers, invoice table, printable invoice.
+9. **Settings.** Company details, people, email switches per person, display and password.
+10. **Polish, tests, docs,** then backup, tag `pre-portal-v2`, merge, deploy.
+
+Migrations only add columns and tables. No client email is sent by any of this.
+The old `emails.test.ts` autopay failure is fixed: the send log used the real clock while the test
+pretended it was December 13.
+
 ## 2026-12-21: First Pour, the cafe design (deployed 2026-12-22, 6d44579; backups *.20261222-225221.pre-cafe)
 
 An eleventh site design, slug `cafe` (`src/templates/cafe.ts`): looping video hero, six pages in one
