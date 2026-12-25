@@ -115,11 +115,6 @@ export function KitIcon({ name, className }: { name: KitIconName; className?: st
   );
 }
 
-/** Markup from the chart helpers. It is built from numbers and escaped labels only. */
-export function Svg({ html, className }: { html: string; className?: string }) {
-  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
 /** A number that counts up from 0 when it comes into view. */
 export function Count({ value, format = "int", suf = "" }: { value: number; format?: "int" | "money" | "cents" | "pct" | "dec1"; suf?: string }) {
   return <span dangerouslySetInnerHTML={{ __html: charts.count(value, { format, suf }) }} />;
@@ -198,23 +193,6 @@ export function KitCard({
       </div>
       {children}
     </section>
-  );
-}
-
-export function KitTile({ label, children, delta, href }: { label: string; children: React.ReactNode; delta?: React.ReactNode; href?: string }) {
-  const inner = (
-    <>
-      <span className="k-tile__l k-mono">{label}</span>
-      <span className="k-tile__v">{children}</span>
-      {delta}
-    </>
-  );
-  return href ? (
-    <Link className="k-tile" href={href}>
-      {inner}
-    </Link>
-  ) : (
-    <div className="k-tile">{inner}</div>
   );
 }
 
