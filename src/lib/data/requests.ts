@@ -101,7 +101,7 @@ export async function addRequestComment(viewer: Viewer, requestId: string, body:
 export async function setRequestStatus(viewer: Viewer, requestId: string, status: RequestStatus) {
   assertAdmin(viewer);
   const request = await loadRequest(viewer, requestId);
-  await db.update(requests).set({ status, updatedAt: new Date() }).where(eq(requests.id, request.id));
+  await db.update(requests).set({ status, updatedAt: new Date(), approvedAt: null }).where(eq(requests.id, request.id));
   notifyDash("request.updated", { ...request, status }, viewer);
   const said = STATUS_NOTICE[status];
   if (said && status !== request.status) {
@@ -120,7 +120,7 @@ const STATUS_NOTICE: Partial<Record<RequestStatus, string>> = {
 export async function approveRequest(viewer: Viewer, requestId: string) {
   const request = await loadRequest(viewer, requestId);
   if (request.status !== "review") throw new NotFoundError("Request is not waiting for approval");
-  await db.update(requests).set({ status: "done", updatedAt: new Date() }).where(eq(requests.id, request.id));
+  await db.update(requests).set({ status: "done", updatedAt: new Date(), approvedAt: viewer.role === "client" ? new Date() : null }).where(eq(requests.id, request.id));
   notifyDash("request.updated", { ...request, status: "done" }, viewer);
 }
 

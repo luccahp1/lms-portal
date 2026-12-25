@@ -113,7 +113,7 @@ export async function uploadFile(
 export async function respondToFile(viewer: Viewer, fileId: string, decision: "approved" | "changes_requested") {
   const file = await getFile(viewer, fileId);
   if (viewer.role !== "client" || file.approval !== "pending") throw new NotFoundError();
-  await db.update(files).set({ approval: decision }).where(eq(files.id, file.id));
+  await db.update(files).set({ approval: decision, respondedAt: new Date() }).where(eq(files.id, file.id));
   notifyDashActivity("file.responded", file.clientId, { name: file.name, decision, by: viewer.name });
 }
 

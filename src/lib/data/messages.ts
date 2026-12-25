@@ -1,6 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { messages, users } from "@/db/schema";
+import { messageReads, messages, users } from "@/db/schema";
 import { resolveClientId, type Viewer } from "./viewer";
 import { notifyDashActivity } from "@/lib/webhook";
 import { notifyClient } from "./notifications";
@@ -27,4 +28,27 @@ export async function sendMessage(viewer: Viewer, body: string, clientId?: strin
   await db.insert(messages).values({ agencyId: viewer.agencyId, clientId: id, authorId: viewer.userId, body });
   if (viewer.role === "client") notifyDashActivity("message.created", id, { by: viewer.name });
   else await notifyClient(id, { kind: "message", title: `New message from ${viewer.name}`, body, href: "/portal/messages" });
+}
+
+/** How many messages from the agency this person has not read yet in the open company. */
+export const countUnreadMessages = cache(async function countUnreadMessages(viewer: Viewer) {
+  const id = await resolveClientId(viewer);
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(messages)
+    .innerJoin(users, and(eq(users.id, messages.authorId), eq(users.role, "agency_admin")))
+    .leftJoin(messageReads, and(eq(messageReads.clientId, messages.clientId), eq(messageReads.userId, viewer.userId)))
+    .where(and(eq(messages.clientId, id), or(isNull(messageReads.seenAt), gt(messages.createdAt, messageReads.seenAt))));
+  return row?.n ?? 0;
+});
+
+/** This person has the thread open. An admin previewing never marks a client's messages read. */
+export async function markMessagesSeen(viewer: Viewer) {
+  const id = await resolveClientId(viewer);
+  if (viewer.previewBy || viewer.role !== "client") return;
+  const seenAt = new Date();
+  await db
+    .insert(messageReads)
+    .values({ userId: viewer.userId, clientId: id, seenAt })
+    .onConflictDoUpdate({ target: [messageReads.userId, messageReads.clientId], set: { seenAt } });
 }

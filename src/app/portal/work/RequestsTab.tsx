@@ -1,13 +1,10 @@
-import { requireClient } from "@/lib/auth/session";
+import type { Viewer } from "@/lib/data/viewer";
 import { listRequests } from "@/lib/data/requests";
 import { getClient } from "@/lib/data/clients";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { RequestList } from "@/components/features/RequestList";
 
-export const metadata = { title: "Requests" };
-
-export default async function RequestsPage() {
-  const viewer = await requireClient();
+export async function RequestsTab({ viewer }: { viewer: Viewer }) {
   const [requests, client] = await Promise.all([listRequests(viewer), getClient(viewer)]);
   const hasSite = Boolean(client.reviewUrl || client.websiteUrl);
   return (

@@ -52,7 +52,7 @@ export function MonthlyReportCard({ report, now }: { report: { month: string; da
       title={`Your ${name.replace(/ \d{4}$/, "")} report`}
       sub={`${name} · ready ${formatDate(report.publishedAt)}`}
       span="k-s12"
-      go={`/portal/reports?month=${report.month}`}
+      go={`/portal/results?month=${report.month}`}
       end={isNew ? <KitPill tone="good">New</KitPill> : undefined}
     >
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
@@ -60,7 +60,7 @@ export function MonthlyReportCard({ report, now }: { report: { month: string; da
         {report.data.tracked && <ReportTiles data={report.data} />}
       </div>
       <div className="mt-5">
-        <Link className="k-btn k-btn--pri" href={`/portal/reports?month=${report.month}`}>
+        <Link className="k-btn k-btn--pri" href={`/portal/results?month=${report.month}`}>
           Read the full report
         </Link>
       </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { markNotificationsSeenAction } from "@/app/actions";
+import { currentHref } from "@/lib/old-urls";
 import { KitIcon, type KitIconName } from "./kit";
 
 export type BellItem = {
@@ -70,7 +71,7 @@ function ago(iso: string) {
 /**
  * The bell top right. Glows while something came in since this person last opened it; opening it
  * stops the glow (and tells the server, except in an admin's "View as client" preview). Each item
- * leads to the page it is about: Billing to pay, Messages, the request, Files, To-dos.
+ * leads to the page it is about: Billing to pay, Messages, the request, Files, Needs you.
  */
 export function NotificationBell({ items, unread, canMark }: { items: BellItem[]; unread: number; canMark: boolean }) {
   const [open, setOpen] = useState(false);
@@ -135,6 +136,7 @@ export function NotificationBell({ items, unread, canMark }: { items: BellItem[]
             <ul className="k-ntf__list">
               {items.map((n) => {
                 const look = LOOK[n.kind] ?? LOOK.update;
+                const href = currentHref(n.href);
                 const inner = (
                   <>
                     <span className={`k-ntf__ic ${look.c}`}>
@@ -152,13 +154,13 @@ export function NotificationBell({ items, unread, canMark }: { items: BellItem[]
                 const cls = `k-ntf__item${fresh.has(n.id) ? " is-new" : ""}`;
                 return (
                   <li key={n.id}>
-                    {n.href ? (
+                    {href ? (
                       <Link
-                        href={n.href}
+                        href={href}
                         className={cls}
                         onClick={() => {
                           setOpen(false);
-                          flashAnchor(n.href);
+                          flashAnchor(href);
                         }}
                       >
                         {inner}

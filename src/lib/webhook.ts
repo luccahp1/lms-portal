@@ -14,6 +14,8 @@ export type ActivityEvent =
   | "message.created"
   | "file.uploaded"
   | "file.responded"
+  // The client took back an answer on a file (Undo, seconds after giving it).
+  | "file.reopened"
   | "todo.updated"
   | "signup.created"
   // A new client picked a design or sent their answers, or made their login from the start link.

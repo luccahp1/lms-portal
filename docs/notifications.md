@@ -29,8 +29,8 @@ caused it.
 | Our reply on a request, a request moved to in progress, review or done, a request we opened | requests.ts | `/portal/requests/<id>` |
 | A website change note ticked done | review.ts `setNoteDone` | `/portal/requests/<id>` |
 | A file from us, or one that needs their approval | files.ts `uploadFile` | `/portal/files` |
-| A new to-do | todos.ts `saveTodo` | `/portal/todos` |
-| Monthly report published | monthly-reports.ts | `/portal/reports?month=YYYY-MM` |
+| A new to-do | todos.ts `saveTodo` | `/portal#needs-you` |
+| Monthly report published | monthly-reports.ts | `/portal/results?month=YYYY-MM` |
 | Monthly update note, a work log entry | updates.ts | `/portal` |
 | "New in your portal" announcement sent | emails.ts `announceUpdate` (send: true) | `/portal` |
 | Anything else, by hand | MCP `notify_client` | any `/portal...` path |

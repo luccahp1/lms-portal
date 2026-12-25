@@ -45,7 +45,7 @@ export function sampleEmail(kind: TemplateKind, o: SampleOpts): Rendered {
     case "autopay_failed":
       return autopayFailedEmail({ ...base, invoice: { ...MONTHLY, leftCents: 34675 }, label: CARD, problem: "Your card was declined.", billingUrl });
     case "report":
-      return reportEmail({ ...base, month: "2026-11", highlights: SAMPLE_HIGHLIGHTS, reportUrl: `${o.portal}/portal/reports?month=2026-11` });
+      return reportEmail({ ...base, month: "2026-11", highlights: SAMPLE_HIGHLIGHTS, reportUrl: `${o.portal}/portal/results?month=2026-11` });
     case "update":
       return updateEmail({ ...base, ...SAMPLE_UPDATE, changelogUrl: "https://londonmarketingsolutions.ca/updates.html", portalUrl: `${o.portal}/portal` });
   }

@@ -73,7 +73,7 @@ async function publishOne(
       kind: "report",
       title: `Your ${formatMonth(`${month}-01`)} report is ready`,
       body: "Visits, leads, where you rank, and what we did this month.",
-      href: `/portal/reports?month=${month}`,
+      href: `/portal/results?month=${month}`,
       key: `report:${month}`,
     });
   }

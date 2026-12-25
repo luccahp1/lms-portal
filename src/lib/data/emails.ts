@@ -281,7 +281,7 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
         key: m,
         to: emails,
         detail: { month: m },
-        mail: reportEmail({ names, month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/reports?month=${m}`, clientName: c.name, copy: copy.report }),
+        mail: reportEmail({ names, month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/results?month=${m}`, clientName: c.name, copy: copy.report }),
         after: markEmailed,
       });
     }
@@ -574,7 +574,7 @@ export async function previewEmail(agencyId: string, kind: TemplateKind, copy: C
       if (!r) return sample("has no published report yet");
       const m = String(r.month).slice(0, 7);
       const highlights = r.data.highlights?.length ? r.data.highlights : SAMPLE_HIGHLIGHTS;
-      return real(reportEmail({ names, month: m, highlights, reportUrl: `${portal}/portal/reports?month=${m}`, clientName: c.name, copy }));
+      return real(reportEmail({ names, month: m, highlights, reportUrl: `${portal}/portal/results?month=${m}`, clientName: c.name, copy }));
     }
     case "update":
       return real(

@@ -308,7 +308,7 @@ export function ReviewTool({
   return (
     <div className="rv">
       <header className="rv-bar">
-        <a className="rv-back" href={preview && request ? "/portal/requests" : backHref} title="Back to your portal">
+        <a className="rv-back" href={preview && request ? "/portal/work?tab=requests" : backHref} title="Back to your portal">
           <Icon>
             <path d="M15 5l-7 7 7 7" />
           </Icon>

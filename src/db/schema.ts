@@ -255,6 +255,8 @@ export const requests = pgTable(
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    // When the client approved it. Undo works for a short while after this (src/lib/data/needs.ts).
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
   },
   (t) => [index("requests_client_idx").on(t.clientId, t.createdAt)],
 );
@@ -285,6 +287,18 @@ export const messages = pgTable(
   (t) => [index("messages_client_idx").on(t.clientId, t.createdAt)],
 );
 
+// Up to when each person has read a company's messages: agency messages newer than this are unread.
+// Per person and company, so an owner of two businesses keeps the two apart.
+export const messageReads = pgTable(
+  "message_reads",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
+);
+
 export const files = pgTable(
   "files",
   {
@@ -297,6 +311,8 @@ export const files = pgTable(
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     approval: fileApproval("approval").notNull().default("none"),
+    // When the client approved it or asked for changes.
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
     // "" for ordinary files, "brand" for the client's brand kit (business card, logos).
     folder: text("folder").notNull().default(""),
     createdAt: createdAt(),

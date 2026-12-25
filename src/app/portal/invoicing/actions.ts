@@ -9,6 +9,6 @@ export async function askForInvoicing(): Promise<{ ok: boolean; already?: boolea
   const viewer = await requireClient();
   if (viewer.previewBy) return { ok: false, message: "This is a preview. Clients ask from their own login." };
   const r = await askForSettled(viewer);
-  revalidatePath("/portal/requests");
+  revalidatePath("/portal/work");
   return { ok: true, already: r.already };
 }

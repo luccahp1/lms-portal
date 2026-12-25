@@ -3,7 +3,7 @@
 // The kit's browser side: motion on each page, the theme toggle, the phone drawer.
 import "@/kit/charts.js";
 import "@/kit/motion.js";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { KitIcon } from "./kit";
 
@@ -13,10 +13,11 @@ const motion = () => (globalThis as unknown as { LMSMotion?: Motion }).LMSMotion
 /** Animates each page in once when it is opened. Live refreshes keep the DOM, so they don't replay it. */
 export function KitMotion() {
   const pathname = usePathname();
+  const tab = useSearchParams().toString();
   useEffect(() => {
     const main = document.getElementById("main");
     if (main) motion()?.reveal(main);
-  }, [pathname]);
+  }, [pathname, tab]);
   return null;
 }
 

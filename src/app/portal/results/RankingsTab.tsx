@@ -1,11 +1,9 @@
-import { requireClient } from "@/lib/auth/session";
+import type { Viewer } from "@/lib/data/viewer";
 import { listRankings } from "@/lib/data/rankings";
 import { describeForecast, forecastKeyword, type ForecastPoint, type RankPoint } from "@/lib/forecast";
 import { formatMonthKey } from "@/lib/format";
 import { Card, CardTitle, Empty, PageHeader, Pill } from "@/components/ui";
-import { positionText } from "@/components/features/Results";
-
-export const metadata = { title: "Rankings" };
+import { positionText } from "@/lib/positions";
 
 const MONTHS_AHEAD = 3;
 const CHART_MAX = 40;
@@ -59,8 +57,7 @@ function ForecastChart({ history, forecast }: { history: RankPoint[]; forecast: 
   );
 }
 
-export default async function RankingsPage() {
-  const viewer = await requireClient();
+export async function RankingsTab({ viewer }: { viewer: Viewer }) {
   const rankings = await listRankings(viewer);
   const rows = rankings
     .filter((k) => k.history.length > 0)

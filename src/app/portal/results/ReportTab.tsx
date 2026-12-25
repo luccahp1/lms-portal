@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireClient } from "@/lib/auth/session";
+import type { Viewer } from "@/lib/data/viewer";
 import { getSiteStats } from "@/lib/data/stats";
 import { listAiAnswers, listRankings } from "@/lib/data/rankings";
 import { listNotes, listWorkLog } from "@/lib/data/updates";
@@ -13,15 +13,12 @@ import { MonthlyNote } from "@/components/features/MonthlyNote";
 import { WorkLogList } from "@/components/features/WorkLogList";
 import { PrintButton } from "@/components/features/PrintButton";
 
-export const metadata = { title: "Monthly reports" };
-
 function bars(rows: { name: string; n: number }[], unit: string) {
   const max = Math.max(1, ...rows.map((r) => r.n));
   return charts.bars(rows.map((r) => ({ label: r.name, pct: (r.n / max) * 100, note: `${r.n} ${r.n === 1 ? unit.replace(/s$/, "") : unit}` })));
 }
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const viewer = await requireClient();
+export async function ReportTab({ viewer, asked }: { viewer: Viewer; asked?: string }) {
   const now = today();
   const [stats, rankings, ai, notes, reports, work] = await Promise.all([
     getSiteStats(viewer),
@@ -32,7 +29,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     listWorkLog(viewer, undefined, 200),
   ]);
   const months = [...new Set([...reportMonths(stats.since, now), ...reports.map((r) => r.month)])].sort().reverse();
-  const asked = (await searchParams).month;
   const month = asked && months.includes(asked) ? asked : defaultReportMonth(months, now);
   const name = formatMonthKey(month);
   const short = (m: string) => formatMonthKey(m).replace(/ \d{4}$/, "");
@@ -98,7 +94,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <>
             <nav aria-label="Report month" className="flex flex-wrap gap-1.5 print:hidden">
               {months.slice(0, 6).map((m) => (
-                <Link key={m} href={`/portal/reports?month=${m}`} aria-current={m === month ? "page" : undefined} className={`k-btn k-btn--sm ${m === month ? "k-btn--pri" : ""}`}>
+                <Link key={m} href={`/portal/results?month=${m}`} aria-current={m === month ? "page" : undefined} className={`k-btn k-btn--sm ${m === month ? "k-btn--pri" : ""}`}>
                   {short(m)}
                 </Link>
               ))}
@@ -190,7 +186,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           title="Google rankings"
           sub={rankings.length ? `${rankings.length} tracked ${rankings.length === 1 ? "search" : "searches"}` : "being set up"}
           span={rings.length ? "k-s8" : "k-s12"}
-          go="/portal/rankings"
+          go="/portal/results?tab=rankings"
         >
           {ranked.length ? (
             <div className="grid gap-5 md:grid-cols-[200px_minmax(0,1fr)] md:items-center">

@@ -3,6 +3,7 @@
    scripts/sync_kit.py there copies it into src/kit. Never edit src/kit by hand. */
 @import "../kit/tokens.css";
 @import "../kit/kit.css";
+@import "./portal.css";
 
 @font-face {
   font-family: "Departure Mono";
@@ -19,7 +20,7 @@
   --color-subtle: var(--surface-2);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
-  --color-muted: var(--ink-3);
+  --color-muted: var(--p-quiet);
   --color-accent: var(--forest);
   --color-good: var(--good);
   --color-good-bg: color-mix(in srgb, var(--good) 12%, var(--surface));

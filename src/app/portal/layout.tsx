@@ -1,9 +1,9 @@
 import { AppShell } from "@/components/AppShell";
 import { requireClient } from "@/lib/auth/session";
 import { getAgency, getClient } from "@/lib/data/clients";
-import { listRequests } from "@/lib/data/requests";
-import { listFiles } from "@/lib/data/files";
-import { countOpenTodos } from "@/lib/data/todos";
+import { listNeedsYou, openNeeds } from "@/lib/data/needs";
+import { countUnreadMessages } from "@/lib/data/messages";
+import { listTeam } from "@/lib/data/team";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { listPayments } from "@/lib/data/payments";
 import { PaymentNotice } from "@/components/features/PaymentNotice";
@@ -12,6 +12,8 @@ import { listNotifications } from "@/lib/data/notifications";
 import { NotificationBell } from "@/components/NotificationBell";
 import { listCompanies } from "@/lib/data/companies";
 import { CompanySwitcher } from "@/components/CompanySwitcher";
+import { showProjectTracker } from "@/components/features/ProjectTracker";
+import { TeamCard } from "@/components/features/Team";
 
 function PreviewBanner({ clientName, personName }: { clientName: string; personName: string }) {
   return (
@@ -30,12 +32,12 @@ function PreviewBanner({ clientName, personName }: { clientName: string; personN
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireClient();
-  const [agency, client, requests, files, todoCount, payments, settled, bell, companies] = await Promise.all([
+  const [agency, client, needs, unread, team, payments, settled, bell, companies] = await Promise.all([
     getAgency(viewer),
     getClient(viewer),
-    listRequests(viewer),
-    listFiles(viewer),
-    countOpenTodos(viewer),
+    listNeedsYou(viewer),
+    countUnreadMessages(viewer),
+    listTeam(viewer),
     listPayments(viewer),
     settledAccess(viewer),
     listNotifications(viewer),
@@ -47,14 +49,14 @@ export default async function PortalLayout({ children }: { children: React.React
     <AppShell
       agencyName={agency.name}
       subtitle="Client portal"
-      identity={{ title: client.name, detail: viewer.name }}
-      dashboardUrl={client.dashboardUrl}
-      switcher={
+      identity={{ title: client.name, detail: `${viewer.name} · Settings`, href: "/portal/settings" }}
+      navFoot={<TeamCard team={team} />}
+      account={
         companies.length > 1 && (
           <CompanySwitcher companies={companies.map(({ id, name, current }) => ({ id, name, current }))} person={viewer.name} />
         )
       }
-      bell={
+      controls={
         <NotificationBell
           items={bell.items.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() }))}
           unread={bell.unread}
@@ -62,17 +64,27 @@ export default async function PortalLayout({ children }: { children: React.React
         />
       }
       nav={[
-        { href: "/portal", label: "Overview", icon: "home", exact: true },
-        { href: "/portal/project", label: "Your project", icon: "project" },
-        { href: "/portal/todos", label: "To-dos", icon: "todos", badge: todoCount },
-        { href: "/portal/reports", label: "Monthly reports", icon: "reports" },
-        { href: "/portal/rankings", label: "Rankings", icon: "rankings" },
-        { href: "/portal/requests", label: "Requests", icon: "requests", badge: requests.filter((r) => r.status === "review").length },
-        { href: "/portal/messages", label: "Messages", icon: "messages" },
-        { href: "/portal/files", label: "Files & approvals", icon: "files", badge: files.filter((f) => f.approval === "pending").length },
-        { href: "/portal/brand", label: "Brand", icon: "brand" },
-        { href: "/portal/billing", label: "Billing", icon: "billing" },
-        { href: "/portal/invoicing", label: "Invoicing", icon: "invoicing", locked: !settled.enabled },
+        ...(showProjectTracker(client.stage) ? [{ items: [{ href: "/portal/project", label: "Your project" }] }] : []),
+        {
+          label: "Your portal",
+          items: [
+            { href: "/portal", label: "Home", exact: true, badge: openNeeds(needs) },
+            { href: "/portal/results", label: "Results" },
+            { href: "/portal/work", label: "Work", also: ["/portal/requests"], badge: openNeeds(needs, "approve") },
+            { href: "/portal/messages", label: "Messages", badge: unread },
+            { href: "/portal/files", label: "Files", badge: openNeeds(needs, "file") },
+            { href: "/portal/billing", label: "Billing" },
+          ],
+        },
+        { label: "Account", items: [{ href: "/portal/settings", label: "Settings" }] },
+        {
+          label: "Your tools",
+          items: [
+            // Another site, in a new tab. /sso/dashboard signs the client in there when it can.
+            ...(client.dashboardUrl ? [{ href: "/sso/dashboard", label: "Job dashboard", tag: "opens", newTab: true }] : []),
+            { href: "/portal/invoicing", label: "Invoicing", tag: "add-on", locked: !settled.enabled },
+          ],
+        },
       ]}
       banner={viewer.previewBy && <PreviewBanner clientName={client.name} personName={viewer.name} />}
     >

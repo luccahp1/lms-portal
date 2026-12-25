@@ -559,7 +559,7 @@ export const tools: Tool[] = [
     description:
       "Put a notification in a client's bell (they see it in the portal, top right, and it glows). For news " +
       "that isn't already automatic, e.g. 'Your new logo is ready'. href is where clicking it goes: a portal path " +
-      "such as /portal/files, /portal/billing, /portal/messages, /portal/requests/<id>, /portal/todos. Visible " +
+      "such as /portal/files, /portal/billing, /portal/messages, /portal/requests/<id>, /portal#needs-you (their to-dos and approvals), /portal/results. Visible " +
       "to the client: confirm the wording with Lucca first.",
     input: z.object({
       clientId,

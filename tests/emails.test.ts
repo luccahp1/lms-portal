@@ -123,7 +123,7 @@ describe("email wording", () => {
   });
 
   it("report and update", () => {
-    const r = reportEmail({ names: [], month: "2026-11", highlights: ["50 visits to your website."], reportUrl: "https://p/portal/reports?month=2026-11" });
+    const r = reportEmail({ names: [], month: "2026-11", highlights: ["50 visits to your website."], reportUrl: "https://p/portal/results?month=2026-11" });
     expect(r.subject).toBe("Your November report is ready");
     expect(r.text).toContain("+ 50 visits to your website.");
     const u = updateEmail({ names: [], title: "New in your portal", summary: ["Autopay"], sections: [{ heading: "New", items: ["Pay automatically."] }], changelogUrl: "https://l/updates#r", portalUrl: "https://p/portal" });
@@ -242,7 +242,7 @@ describe("scheduled client emails", () => {
     });
     const r = await runClientEmails(at("2026-12-01"));
     expect(r.map((x) => [x.kind, x.key])).toEqual([["report", "2026-11"]]);
-    expect(catcher.messages[0]!.html).toContain("https://portal.example.test/portal/reports?month=2026-11");
+    expect(catcher.messages[0]!.html).toContain("https://portal.example.test/portal/results?month=2026-11");
     expect(catcher.messages[0]!.text).toContain("50 visits to your website, 25% more than October.");
     const [row] = await db.select().from(monthlyReports).where(eq(monthlyReports.clientId, clientA.client.id));
     expect(row!.emailedAt).not.toBeNull();

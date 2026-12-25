@@ -150,7 +150,7 @@ export default async function PortalOverview() {
           />
         )}
         {report && <MonthlyReportCard report={report} now={new Date()} />}
-        <KitCard c="forest" icon="web" title="Your website" sub="last 30 days" span="k-s8" go="/portal/reports">
+        <KitCard c="forest" icon="web" title="Your website" sub="last 30 days" span="k-s8" go="/portal/results">
           {stats.connected ? (
             <>
               <div className="k-tiles">
@@ -184,7 +184,7 @@ export default async function PortalOverview() {
           title="Google rankings"
           sub={rankings.length ? `${rankings.length} tracked ${rankings.length === 1 ? "search" : "searches"}${month ? ` · ${formatMonthKey(month)}` : ""}` : "being set up"}
           span="k-s4"
-          go="/portal/rankings"
+          go="/portal/results?tab=rankings"
         >
           {rankings.length ? (
             <>
@@ -220,7 +220,7 @@ export default async function PortalOverview() {
         </KitCard>
 
         {ai.length > 0 && (
-          <KitCard c="violet" icon="chat" title="AI answers" sub={`Does the assistant name you? ${ai.length} questions`} span="k-s6" go="/portal/rankings">
+          <KitCard c="violet" icon="chat" title="AI answers" sub={`Does the assistant name you? ${ai.length} questions`} span="k-s6" go="/portal/results?tab=rankings">
             {rings.length ? <Svg className="k-rings" html={rings.join("")} /> : <p className="k-note">The first check is coming up.</p>}
           </KitCard>
         )}
@@ -231,7 +231,6 @@ export default async function PortalOverview() {
           title="Your to-dos"
           sub={todos.length ? `${doneTodos} of ${todos.length} done` : "nothing for you to do"}
           span="k-s6"
-          go="/portal/todos"
         >
           {todos.length ? (
             <>
@@ -253,7 +252,7 @@ export default async function PortalOverview() {
           )}
         </KitCard>
 
-        <KitCard c="jay" icon="req" title="Requests" sub={open.length ? `${open.length} open` : "nothing open"} span="k-s4" go="/portal/requests">
+        <KitCard c="jay" icon="req" title="Requests" sub={open.length ? `${open.length} open` : "nothing open"} span="k-s4" go="/portal/work?tab=requests">
           {requests.length ? (
             <div className="k-rows">
               {requests.slice(0, 4).map((r) => (

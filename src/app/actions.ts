@@ -97,6 +97,13 @@ export async function sendMessageAction(formData: FormData) {
   refresh();
 }
 
+/** The client has the message thread open. */
+export async function markMessagesSeenAction() {
+  const viewer = await requireClient();
+  await messagesData.markMessagesSeen(viewer);
+  refresh();
+}
+
 // ---- Files ----
 
 export async function uploadFileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

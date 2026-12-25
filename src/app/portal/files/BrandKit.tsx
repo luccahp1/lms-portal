@@ -1,10 +1,7 @@
-import { requireClient } from "@/lib/auth/session";
-import { getClient } from "@/lib/data/clients";
+import type { Viewer } from "@/lib/data/viewer";
 import { isInlineImage, listFiles } from "@/lib/data/files";
 import { formatBytes } from "@/lib/format";
-import { buttonClass, Card, CardTitle, Empty, PageHeader } from "@/components/ui";
-
-export const metadata = { title: "Brand" };
+import { buttonClass, Card, CardTitle, Empty } from "@/components/ui";
 
 type BrandFile = Awaited<ReturnType<typeof listFiles>>[number];
 
@@ -45,9 +42,8 @@ function Downloads({ files }: { files: BrandFile[] }) {
   );
 }
 
-export default async function BrandPage() {
-  const viewer = await requireClient();
-  const [client, files] = await Promise.all([getClient(viewer), listFiles(viewer, undefined, "brand")]);
+export async function BrandKit({ viewer }: { viewer: Viewer }) {
+  const files = await listFiles(viewer, undefined, "brand");
   const groups = { card: [] as BrandFile[], logo: [] as BrandFile[], other: [] as BrandFile[] };
   // Front before back, then by name.
   const order = (n: string) => n.toLowerCase().replace("front", "0").replace("back", "1");
@@ -55,8 +51,8 @@ export default async function BrandPage() {
   const images = (list: BrandFile[]) => list.filter((f) => isInlineImage(f.mimeType));
 
   return (
-    <>
-      <PageHeader title="Brand" subtitle={`Business card, logos and print files for ${client.name}, ready to download.`} />
+    <section id="brand" className="flex flex-col gap-4">
+      <h2 className="p-h2">Brand kit</h2>
       {files.length === 0 && (
         <Card>
           <Empty>Your brand files will appear here once they’re ready.</Empty>
@@ -98,6 +94,6 @@ export default async function BrandPage() {
           <Downloads files={groups.other} />
         </Card>
       )}
-    </>
+    </section>
   );
 }

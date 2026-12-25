@@ -9,7 +9,7 @@ export default async function NewRequestPage() {
   return (
     <>
       <PageHeader title="New request" subtitle="We’ll reply here and keep you posted as it moves along." />
-      <NewRequestForm cancelHref="/portal/requests" />
+      <NewRequestForm cancelHref="/portal/work?tab=requests" />
     </>
   );
 }

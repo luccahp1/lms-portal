@@ -87,6 +87,7 @@ const ICONS = {
       <path d="M3 10h18M7 15h3" />
     </>
   ),
+  lock: <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="8.5" />
