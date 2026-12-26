@@ -23,11 +23,11 @@ The version before it is tagged `pre-portal-v2` (6d44579). To go back: restore
 Checked: typecheck, lint, 261 tests and build; every page as View as client in light and dark, on
 desktop and phone, with reduced motion and in print; the Stripe forms against a local stand-in. Live:
 every client page opened read-only for two real clients.
+
 LMS Dash has the editor for planned work and the home summary (a client's Monthly reports page) and bell
 lines for `client.updated` and `file.reopened`, live since 2026-12-26 (Dash 607e4c4).
 
-
-  lines for `client.updated` and `file.reopened` on its main; they go live with its next deploy.
+Left:
 - Planned work is filled in for the two active clients (2026-12-26), and a home summary for the one with
   website numbers. That summary names December leads, so replace it in early January.
 - A client's phone and billing email (Settings) can only be set by the client: no MCP tool or admin form does it.
