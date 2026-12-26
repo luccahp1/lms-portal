@@ -48,7 +48,8 @@ for files, its own Cloudflare Tunnel.
 
 - [x] New client layout: Home with "Needs you", Results, Work, Messages, Files, Billing, Settings, Simple view
 - [x] Planned work and the "What this means" line, written by us through MCP
-- [ ] **Editor in LMS Dash** for planned work, and bell lines for `client.updated` and `file.reopened`
+- [x] **Editor in LMS Dash** for planned work and the "What this means" line, and bell lines for
+      `client.updated` and `file.reopened` (on Dash's main, goes live with its next deploy)
 - [ ] **Google Business Profile** numbers. The Performance API needs Google's approval, so apply early
 - [ ] **Search Console** clicks and searches in Results (Settings > Connected accounts is ready for both)
 - [ ] The one-page snapshot as a real PDF file, instead of the browser's print

@@ -25,10 +25,10 @@ desktop and phone, with reduced motion and in print; the Stripe forms against a 
 every client page opened read-only for two real clients.
 
 Left:
-- LMS Dash: an editor for planned work, and bell lines for `client.updated` and `file.reopened` (it
-  ignores both today).
+- LMS Dash has the editor for planned work and the home summary (a client's Monthly reports page) and bell
+  lines for `client.updated` and `file.reopened` on its main; they go live with its next deploy.
 - No client has planned work or a home summary yet, so Coming up and "What this means" start empty.
-  Write them with the portal's MCP tools (reconnect `lms-portal` to see the new ones).
+  Write them in Dash once that is deployed, or with the portal's MCP tools.
 - The rest of the list is in ROADMAP.md, under Portal v2.
 
 Migrations only add columns and tables. No client email is sent by any of this.
