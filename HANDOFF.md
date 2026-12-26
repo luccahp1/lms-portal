@@ -27,8 +27,9 @@ every client page opened read-only for two real clients.
 Left:
 - LMS Dash has the editor for planned work and the home summary (a client's Monthly reports page) and bell
   lines for `client.updated` and `file.reopened` on its main; they go live with its next deploy.
-- No client has planned work or a home summary yet, so Coming up and "What this means" start empty.
-  Write them in Dash once that is deployed, or with the portal's MCP tools.
+- Planned work is filled in for the two active clients (2026-12-26), and a home summary for the one with
+  website numbers. That summary names December leads, so replace it in early January.
+- A client's phone and billing email (Settings) can only be set by the client: no MCP tool or admin form does it.
 - The rest of the list is in ROADMAP.md, under Portal v2.
 
 Migrations only add columns and tables. No client email is sent by any of this.
