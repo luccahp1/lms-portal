@@ -21,7 +21,7 @@ Built first for our own clients, designed multi-tenant so it can be sold to othe
 
 **Results (built 2026-11-03):** monthly reports from the client's own site analytics (refreshed hourly), Google rankings and AI answer checks pushed from LMS Dash, a three-month rankings forecast, a To-dos page with step-by-step instructions, a Brand kit page (business card, logos), and a Billing page with the current balance. Pages update live over server-sent events driven by Postgres `NOTIFY`, and ticket activity is pushed to LMS Dash by webhook.
 
-**Onboarding and website changes (built 2026-11-11, not deployed):** ten niche site designs
+**Onboarding and website changes (built 2026-11-11):** ten niche site designs
 (`/templates`), a personal start link where a new client picks one, answers the intake questions
 and creates their own login (`/start/<token>`), a project card on their Overview, and **Request
 website changes**: their own site served through the portal with comment, edit-text, draw and
@@ -30,6 +30,12 @@ page-note tools ([docs/website-changes.md](docs/website-changes.md)).
 **Client emails (live since 2026-12-09):** the month's invoice, a reminder 3 days before
 an invoice is due, the monthly report, and "new in your portal" announcements when asked, from
 hello@londonmarketingsolutions.ca ([docs/client-emails.md](docs/client-emails.md)).
+
+**Portal v2 (2026-12-26):** a new layout for clients. Home lists everything that needs them in one
+place, with undo; Results, Work, Files and Billing each replace several older pages; Settings holds
+company details, logins, email choices and password; and Simple view shows only the essentials. Old
+addresses redirect. Design and brief: [design/portal-v2.dc.html](design/portal-v2.dc.html),
+[design/portal-v2-brief.md](design/portal-v2-brief.md).
 
 Next: see [ROADMAP.md](ROADMAP.md).
 

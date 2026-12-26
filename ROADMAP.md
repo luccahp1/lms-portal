@@ -44,6 +44,19 @@ for files, its own Cloudflare Tunnel.
 - [x] **LMS Dash sync**: signed ticket webhook, `list_request_activity`, sync tools for rankings and invoices
 - [ ] One login for LMS Dash and the portal (see Decisions)
 
+## ✅ Portal v2 (2026-12-26)
+
+- [x] New client layout: Home with "Needs you", Results, Work, Messages, Files, Billing, Settings, Simple view
+- [x] Planned work and the "What this means" line, written by us through MCP
+- [ ] **Editor in LMS Dash** for planned work, and bell lines for `client.updated` and `file.reopened`
+- [ ] **Google Business Profile** numbers. The Performance API needs Google's approval, so apply early
+- [ ] **Search Console** clicks and searches in Results (Settings > Connected accounts is ready for both)
+- [ ] The one-page snapshot as a real PDF file, instead of the browser's print
+- [ ] Invite and remove people from Settings
+- [ ] Brand kit "Download all" as a ZIP
+- [ ] Emails for "You reply to a message" and "Something needs my OK" (the choices are already saved)
+- [ ] GA4, only for a client who already uses it
+
 ## Next up: Housekeeping (small, do first)
 
 Quick wins that protect what's live.
