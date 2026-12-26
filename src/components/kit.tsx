@@ -87,6 +87,7 @@ const ICONS = {
       <path d="M3 10h18M7 15h3" />
     </>
   ),
+  lock: <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -114,11 +115,6 @@ export function KitIcon({ name, className }: { name: KitIconName; className?: st
   );
 }
 
-/** Markup from the chart helpers. It is built from numbers and escaped labels only. */
-export function Svg({ html, className }: { html: string; className?: string }) {
-  return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
 /** A number that counts up from 0 when it comes into view. */
 export function Count({ value, format = "int", suf = "" }: { value: number; format?: "int" | "money" | "cents" | "pct" | "dec1"; suf?: string }) {
   return <span dangerouslySetInnerHTML={{ __html: charts.count(value, { format, suf }) }} />;
@@ -129,16 +125,19 @@ export function KitHead({
   title,
   sub,
   actions,
+  big = false,
 }: {
+  /** Home and Billing open with a larger title. */
+  big?: boolean;
   kicker?: React.ReactNode;
   title: React.ReactNode;
   sub?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="k-ph">
+    <header className={`k-ph k-reveal ${big ? "p-ph--big" : ""}`}>
       <div>
-        {kicker && <div className="k-ph__k k-mono">{kicker}</div>}
+        {kicker && <div className="k-ph__k">{kicker}</div>}
         <h1>{title}</h1>
         {sub && <p>{sub}</p>}
       </div>
@@ -194,23 +193,6 @@ export function KitCard({
       </div>
       {children}
     </section>
-  );
-}
-
-export function KitTile({ label, children, delta, href }: { label: string; children: React.ReactNode; delta?: React.ReactNode; href?: string }) {
-  const inner = (
-    <>
-      <span className="k-tile__l k-mono">{label}</span>
-      <span className="k-tile__v">{children}</span>
-      {delta}
-    </>
-  );
-  return href ? (
-    <Link className="k-tile" href={href}>
-      {inner}
-    </Link>
-  ) : (
-    <div className="k-tile">{inner}</div>
   );
 }
 

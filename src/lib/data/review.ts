@@ -1,3 +1,4 @@
+import { reviewSite } from "./clients";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { changeNotes, clients, files, intakes, requests, type NoteAnchor } from "@/db/schema";
@@ -290,7 +291,7 @@ export async function reviewTarget(clientId: string) {
   if (!row) return null;
   return {
     name: row.name,
-    siteUrl: row.reviewUrl || row.websiteUrl || null,
+    siteUrl: reviewSite(row),
     templateSlug: row.templateSlug,
     phone: row.answers?.phone ?? null,
   };

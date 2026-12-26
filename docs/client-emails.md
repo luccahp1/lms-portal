@@ -71,7 +71,7 @@ agency and kind (migration 0017).
 MCP: `list_email_templates`, `get_email_template`, `save_email_template`, `reset_email_template`,
 `preview_email_template`, `send_test_email`, `save_email_draft`.
 
-**The monthly report page** (`/portal/reports/...`) is not editable from the tab yet. It has no
+**The monthly report page** (`/portal/results`) is not editable from the tab yet. It has no
 intro paragraph; its headings are fixed strings in the React page. Making them editable would take
 a per-agency `report_copy` row read by the page, editor fields for each heading plus an optional
 intro, and a preview that renders the real page (renderEmail can't draw it). About a day of work;
@@ -145,7 +145,7 @@ date) is the pre-debit notice docs/autopay.md relies on, so its date comes from 
 `autopayDay()` the charge uses.
 
 **Report email.** One per published report for last month that has `emailed_at` null, with its
-`data.highlights` as bullets and a link to `/portal/reports?month=YYYY-MM`; then `emailed_at` is set.
+`data.highlights` as bullets and a link to `/portal/results?month=YYYY-MM`; then `emailed_at` is set.
 Reports of older months are never emailed (a backfill doesn't spam). Rebuilding a report with
 `publish_monthly_report replace: true` doesn't email again.
 

@@ -98,6 +98,13 @@ export async function loginsByClient(clientIds: string[]) {
   return out;
 }
 
+/** Who can open this company, for its own people to see. */
+export async function listLogins(viewer: Viewer) {
+  const id = await resolveClientId(viewer);
+  const people = (await loginsByClient([id])).get(id) ?? [];
+  return people.map((p) => ({ name: p.name, email: p.email, you: p.userId === viewer.userId }));
+}
+
 export class NotAClientLoginError extends Error {
   constructor() {
     super("No client login has that email.");

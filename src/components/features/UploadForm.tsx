@@ -25,7 +25,7 @@ export function UploadForm({
       {clientId && <input type="hidden" name="clientId" value={clientId} />}
       <label className="flex flex-1 flex-col gap-1 font-medium">
         <span>Upload a file</span>
-        <input name="file" type="file" required className="text-[13px] font-normal text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:text-ink" />
+        <input name="file" type="file" required className="min-h-11 text-[13px] font-normal text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface file:px-3 file:py-2.5 file:text-ink" />
       </label>
       {allowApproval && (
         <label className="flex items-center gap-2">

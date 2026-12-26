@@ -148,6 +148,20 @@
       "when": 1797369774134,
       "tag": "0020_client_access",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798228044261,
+      "tag": "0021_reads_and_undo",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798228279962,
+      "tag": "0022_portal_v2",
+      "breakpoints": true
     }
   ]
 }

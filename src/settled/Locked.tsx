@@ -75,7 +75,7 @@ export function Locked({ enabled, preview }: { enabled: boolean; preview: boolea
                         </span>
                         <span>
                           <strong>{state === "sent" ? "Request sent." : "You've already asked."}</strong> We&apos;ll be in touch to switch it on.{" "}
-                          <Link className="link" href="/portal/requests">
+                          <Link className="link" href="/portal/work?tab=requests">
                             See your requests
                           </Link>
                         </span>

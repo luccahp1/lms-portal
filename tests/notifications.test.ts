@@ -99,7 +99,7 @@ describe("notifications bell", () => {
     ]);
     expect(by("message")[0]).toMatchObject({ title: "New message from Admin", body: "Have a look", href: "/portal/messages" });
     expect(by("file")[0]).toMatchObject({ title: "Please look over and approve: logo.png", href: "/portal/files" });
-    expect(by("todo")[0]).toMatchObject({ title: "New to-do for you: Send us your hours", href: "/portal/todos" });
+    expect(by("todo")[0]).toMatchObject({ title: "New to-do for you: Send us your hours", href: "/portal#needs-you" });
   });
 
   it("announces a payment once, whether it came from Dash or Stripe first, and a monthly price change", async () => {

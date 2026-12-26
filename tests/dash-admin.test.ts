@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { previewLinks } from "@/db/schema";
 import { callTool } from "@/lib/mcp/protocol";

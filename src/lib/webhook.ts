@@ -14,6 +14,8 @@ export type ActivityEvent =
   | "message.created"
   | "file.uploaded"
   | "file.responded"
+  // The client took back an answer on a file (Undo, seconds after giving it).
+  | "file.reopened"
   | "todo.updated"
   | "signup.created"
   // A new client picked a design or sent their answers, or made their login from the start link.
@@ -23,7 +25,9 @@ export type ActivityEvent =
   // list_online_payments and records the paid ones (src/lib/data/online-pay.ts).
   | "payment.updated"
   // A client turned autopay on or off (src/lib/data/autopay.ts). Dash reads list_autopay for the discount.
-  | "autopay.updated";
+  | "autopay.updated"
+  // A client changed their company details in Settings.
+  | "client.updated";
 
 export function sign(body: string, secret: string) {
   return "sha256=" + createHmac("sha256", secret).update(body).digest("hex");

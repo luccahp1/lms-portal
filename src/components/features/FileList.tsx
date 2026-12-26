@@ -1,69 +1,53 @@
-import { deleteFileAction, respondToFileAction } from "@/app/actions";
+import { deleteFileAction } from "@/app/actions";
 import { fileApprovalLabel, formatBytes, formatDate } from "@/lib/format";
-import { Button, Card, Empty, Pill } from "@/components/ui";
+import { Empty, Pill } from "@/components/ui";
 import type { listFiles } from "@/lib/data/files";
 
-type FileRow = Awaited<ReturnType<typeof listFiles>>[number];
+export type FileRow = Awaited<ReturnType<typeof listFiles>>[number];
 
-function kind(name: string) {
+export function fileKind(name: string) {
   const ext = name.includes(".") ? name.split(".").pop()! : "";
   return ext.slice(0, 4).toUpperCase() || "FILE";
 }
 
 export function FileList({ files, viewerRole }: { files: FileRow[]; viewerRole: "agency_admin" | "client" }) {
+  const admin = viewerRole === "agency_admin";
+  if (files.length === 0) return <Empty>No files yet.</Empty>;
   return (
-    <Card className="px-6 py-2">
-      {files.length === 0 && <Empty>No files yet.</Empty>}
-      <ul className="flex flex-col">
-        {files.map((f) => {
-          const approval = fileApprovalLabel[f.approval];
-          const by = f.uploadedByRole === viewerRole && viewerRole === "client" ? "you" : (f.uploadedByName ?? "former user");
-          return (
-            <li key={f.id} className="flex flex-wrap items-center gap-3.5 border-b border-subtle py-4 last:border-b-0">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-[11px] font-bold text-accent">
-                {kind(f.name)}
-              </div>
-              <div className="flex min-w-0 flex-[1_1_220px] flex-col leading-snug">
-                <a href={`/files/${f.id}`} className="truncate font-medium text-ink hover:underline">
-                  {f.name}
-                </a>
-                <span className="text-[13px] text-muted">
-                  Uploaded by {by} · {formatDate(f.createdAt)} · {formatBytes(f.sizeBytes)}
-                </span>
-              </div>
-              {viewerRole === "client" && f.approval === "pending" ? (
-                <div className="flex gap-2">
-                  <form action={respondToFileAction}>
-                    <input type="hidden" name="fileId" value={f.id} />
-                    <input type="hidden" name="decision" value="changes_requested" />
-                    <Button type="submit" variant="secondary" className="min-h-9 text-[13px]">
-                      Request changes
-                    </Button>
-                  </form>
-                  <form action={respondToFileAction}>
-                    <input type="hidden" name="fileId" value={f.id} />
-                    <input type="hidden" name="decision" value="approved" />
-                    <Button type="submit" className="min-h-9 text-[13px]">
-                      Approve
-                    </Button>
-                  </form>
-                </div>
-              ) : (
-                approval && <Pill tone={approval.tone}>{approval.label}</Pill>
-              )}
-              {viewerRole === "agency_admin" && f.folder === "brand" && <Pill tone="info">Brand kit</Pill>}
-              {viewerRole === "agency_admin" && (
-                <form action={deleteFileAction}>
-                  <input type="hidden" name="fileId" value={f.id} />
-                  <button type="submit" className="cursor-pointer text-xs text-muted hover:text-bad" aria-label={`Delete ${f.name}`}>
-                    Delete
-                  </button>
-                </form>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </Card>
+    <ul className="p-list p-files">
+      {files.map((f) => {
+        const approval = fileApprovalLabel[f.approval];
+        const by = f.uploadedByRole === "client" && !admin ? "you" : (f.uploadedByName ?? "former user");
+        return (
+          // A file waiting for an answer has its own card on the client's page, which holds the anchor.
+          <li key={f.id} id={f.approval === "pending" ? undefined : `file-${f.id}`}>
+            <span className="p-ext" aria-hidden="true">
+              {fileKind(f.name)}
+            </span>
+            <span className="p-list__m">
+              <b>{f.name}</b>
+              <small>
+                Added by {by} · {formatDate(f.createdAt)} · {formatBytes(f.sizeBytes)}
+              </small>
+            </span>
+            {approval && <Pill tone={approval.tone}>{approval.label}</Pill>}
+            {admin && f.folder === "brand" && <Pill tone="info">Brand kit</Pill>}
+            <a href={`/files/${f.id}`} className="p-dl" aria-label={`Download ${f.name}`} title="Download">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14" />
+              </svg>
+            </a>
+            {admin && (
+              <form action={deleteFileAction}>
+                <input type="hidden" name="fileId" value={f.id} />
+                <button type="submit" className="cursor-pointer text-xs text-muted hover:text-bad" aria-label={`Delete ${f.name}`}>
+                  Delete
+                </button>
+              </form>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

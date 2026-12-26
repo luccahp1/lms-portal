@@ -51,7 +51,7 @@ export async function upsertNote(
     kind: "update",
     title: `Your ${formatMonth(month).split(" ")[0]} update from us is here`,
     body: input.wins,
-    href: "/portal",
+    href: "/portal/work?tab=done",
     key: `note:${input.month}`,
   });
 }
@@ -74,7 +74,7 @@ export async function addWorkLog(
   assertAdmin(viewer);
   const id = await resolveClientId(viewer, clientId);
   await db.insert(workLog).values({ agencyId: viewer.agencyId, clientId: id, ...input });
-  await notifyClient(id, { kind: "work", title: `We did: ${input.title}`, href: "/portal" });
+  await notifyClient(id, { kind: "work", title: `We did: ${input.title}`, href: "/portal/work?tab=done" });
 }
 
 export async function deleteWorkLog(viewer: Viewer, entryId: string) {

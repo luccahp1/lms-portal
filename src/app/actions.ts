@@ -5,10 +5,14 @@
 // which agency/client they may touch, so a tampered clientId just 404s.
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentSessionId, requireAdmin, requireClient, requireViewer } from "@/lib/auth/session";
 import type { Viewer } from "@/lib/data/viewer";
+import { clientKey } from "@/lib/auth/login";
+import { changePassword, newPassword } from "@/lib/auth/password";
+import { isEmailPref, setEmailPref } from "@/lib/data/email-prefs";
 import * as clientsData from "@/lib/data/clients";
 import * as requestsData from "@/lib/data/requests";
 import * as messagesData from "@/lib/data/messages";
@@ -23,6 +27,8 @@ import * as intakeData from "@/lib/data/intake";
 import * as settledData from "@/lib/data/settled";
 import * as notificationsData from "@/lib/data/notifications";
 import * as companiesData from "@/lib/data/companies";
+import { undoNeed } from "@/lib/data/needs";
+import * as profileData from "@/lib/data/profile";
 import type { IntakeResult } from "@/components/features/IntakeFlow";
 import { requestStatus, invoiceStatus } from "@/db/schema";
 
@@ -88,41 +94,124 @@ export async function setRequestStatusAction(formData: FormData) {
   refresh();
 }
 
+// ---- Needs you ----
+
+/** The Undo on the toast after an approval or a finished to-do. */
+export async function undoNeedAction(formData: FormData) {
+  const viewer = await requireViewer();
+  const input = parse(z.object({ kind: z.enum(["approve", "todo", "file"]), id: z.string().uuid() }), formData);
+  await undoNeed(viewer, input.kind, input.id);
+  refresh();
+}
+
+// ---- The person's own settings ----
+
+export async function setSimpleViewAction(on: boolean, goHome: boolean) {
+  const viewer = await requireViewer();
+  await profileData.setSimpleView(viewer, z.boolean().parse(on));
+  refresh();
+  if (goHome) redirect("/portal");
+}
+
+const companySchema = z.object({
+  name: z.string().trim().min(1, "Your company needs a name.").max(200),
+  website: z.string().trim().max(500),
+  phone: z.string().trim().max(40),
+  billingEmail: z.union([z.literal(""), z.string().trim().email("Enter a valid billing email address.").max(200)]),
+});
+
+/** Settings: the client's own company details. */
+export async function updateCompanyAction(formData: FormData): Promise<ActionState> {
+  const viewer = await requireViewer();
+  const parsed = companySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    await clientsData.updateCompany(viewer, parsed.data);
+  } catch (err) {
+    if (err instanceof clientsData.BadUrlError) return { error: "That website address doesn’t look right. Use something like yourcompany.ca." };
+    throw err;
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function setEmailPrefAction(kind: string, on: boolean) {
+  const viewer = await requireViewer();
+  if (!isEmailPref(kind)) throw new Error("Unknown email");
+  await setEmailPref(viewer, kind, z.boolean().parse(on));
+  refresh();
+}
+
+const passwordSchema = z
+  .object({ current: z.string().min(1, "Enter your current password.").max(200), password: newPassword, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { message: "The new passwords don’t match.", path: ["confirm"] });
+
+export async function changePasswordAction(formData: FormData): Promise<ActionState> {
+  const [viewer, sessionId] = await Promise.all([requireViewer(), currentSessionId()]);
+  const parsed = passwordSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { current, password: next } = parsed.data;
+  const result = await changePassword(viewer, sessionId!, { current, next, address: clientKey(await headers()) });
+  if (result.ok) return { ok: true };
+  return { error: result.reason === "throttled" ? "Too many tries. Wait fifteen minutes and try again." : "That isn’t your current password." };
+}
+
 // ---- Messages ----
 
-export async function sendMessageAction(formData: FormData) {
+export async function sendMessageAction(formData: FormData): Promise<ActionState> {
   const viewer = await requireViewer();
-  const input = parse(z.object({ body: z.string().trim().min(1).max(5000), clientId: optionalId }), formData);
-  await messagesData.sendMessage(viewer, input.body, input.clientId);
+  const input = parse(z.object({ body: z.string().trim().max(5000), clientId: optionalId }), formData);
+  // A file sent with a message goes to Files, and the message says so.
+  const file = formData.get("file");
+  const attached = file instanceof File && file.size > 0 ? file : null;
+  if (!input.body && !attached) return { error: "Write a message first." };
+  if (attached) {
+    const error = await storeUpload(viewer, attached, { needsApproval: false, folder: "" }, input.clientId);
+    if (error) return { error };
+  }
+  const body = [input.body, attached && `Attached: ${attached.name.slice(0, 255)} (see Files)`].filter(Boolean).join("\n\n");
+  await messagesData.sendMessage(viewer, body, input.clientId);
+  refresh();
+  return { ok: true };
+}
+
+/** The client has the message thread open. */
+export async function markMessagesSeenAction() {
+  const viewer = await requireClient();
+  await messagesData.markMessagesSeen(viewer);
   refresh();
 }
 
 // ---- Files ----
 
+/** Stores an uploaded file. Returns what to tell the person when it can't be. */
+async function storeUpload(
+  viewer: Viewer,
+  file: File,
+  options: { needsApproval: boolean; folder: filesData.Folder },
+  clientId?: string,
+): Promise<string | undefined> {
+  if (file.size > filesData.MAX_UPLOAD_BYTES) return "Files can be up to 25 MB.";
+  try {
+    const data = Buffer.from(await file.arrayBuffer());
+    await filesData.uploadFile(viewer, { name: file.name.slice(0, 255), mimeType: file.type, data, ...options }, clientId);
+  } catch (err) {
+    if (err instanceof filesData.StorageFullError) return "File storage is full. Ask your agency to make room before uploading more.";
+    throw err;
+  }
+}
+
 export async function uploadFileAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await requireViewer();
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a file to upload." };
-  if (file.size > filesData.MAX_UPLOAD_BYTES) return { error: "Files can be up to 25 MB." };
-  const clientId = optionalId.parse(formData.get("clientId") ?? undefined);
-  try {
-    await filesData.uploadFile(
-      viewer,
-      {
-        name: file.name.slice(0, 255),
-        mimeType: file.type,
-        data: Buffer.from(await file.arrayBuffer()),
-        needsApproval: formData.get("needsApproval") === "on",
-        folder: formData.get("folder") === "brand" ? "brand" : "",
-      },
-      clientId,
-    );
-  } catch (err) {
-    if (err instanceof filesData.StorageFullError) {
-      return { error: "File storage is full. Ask your agency to make room before uploading more." };
-    }
-    throw err;
-  }
+  const error = await storeUpload(
+    viewer,
+    file,
+    { needsApproval: formData.get("needsApproval") === "on", folder: formData.get("folder") === "brand" ? "brand" : "" },
+    optionalId.parse(formData.get("clientId") ?? undefined),
+  );
+  if (error) return { error };
   refresh();
   return { ok: true };
 }

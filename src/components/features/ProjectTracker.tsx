@@ -38,7 +38,7 @@ export function ProjectTracker({ stage, templateName, customDesign, answersSent,
   if (current === 0) next = { text: "Pick the design closest to what you have in mind. It takes a couple of minutes.", href: "/portal/project", cta: "Pick a design" };
   else if (current === 1) next = { text: "Answer a few questions about your business so we can write your site.", href: "/portal/project", cta: "Answer the questions" };
   else if (reviewing) next = { text: "Your site is ready for you. Open it and point at anything you want changed.", href: "/review", cta: "Look at my website" };
-  else if (openTodos) next = { text: `We are on it. There ${openTodos === 1 ? "is one thing" : `are ${openTodos} things`} only you can do, so we can keep going.`, href: "/portal/todos", cta: "See my to-dos" };
+  else if (openTodos) next = { text: `We are on it. There ${openTodos === 1 ? "is one thing" : `are ${openTodos} things`} only you can do, so we can keep going.`, href: "/portal#needs-you", cta: "See my to-dos" };
   else if (stage === "build" && hasSite) next = { text: "We are building. You can look at where it stands any time, and point at anything you want changed.", href: "/review", cta: "Look at my website" };
   else next = { text: stage === "build" ? "We are building your site. We will tell you here as soon as there is something to look at." : "We have what we need and are getting your build ready." };
 

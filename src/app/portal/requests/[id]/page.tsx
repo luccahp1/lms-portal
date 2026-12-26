@@ -9,5 +9,5 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const data = await orNotFound(getRequest(viewer, id));
-  return <RequestDetail data={data} viewerRole="client" backHref="/portal/requests" />;
+  return <RequestDetail data={data} viewerRole="client" backHref="/portal/work?tab=requests" />;
 }

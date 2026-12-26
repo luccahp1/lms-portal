@@ -2,30 +2,60 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Icon, type IconName } from "./icons";
+import { KitIcon } from "./kit";
 
-export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean; locked?: boolean };
+export type NavItem = {
+  href: string;
+  label: string;
+  badge?: number;
+  exact?: boolean;
+  /** Other addresses that belong to this page, e.g. one request under Work. */
+  also?: string[];
+  locked?: boolean;
+  /** A small word on the right: "opens", "add-on". */
+  tag?: string;
+  /** Another site, in a new tab. */
+  newTab?: boolean;
+};
 
-export function NavLinks({ items, group }: { items: NavItem[]; group?: string }) {
+export type NavGroup = { label?: string; items: NavItem[] };
+
+export function NavLinks({ groups }: { groups: NavGroup[] }) {
   const pathname = usePathname();
+  const under = (href: string) => pathname === href || pathname.startsWith(href + "/");
   return (
     <>
-      {group && <div className="k-side__grp k-mono">{group}</div>}
-      {items.map((item) => {
-        const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/");
-        return (
-          <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className="k-nav">
-            <Icon name={item.icon} />
-            <span>{item.label}</span>
-            {!!item.badge && <span className="k-nav__badge">{item.badge}</span>}
-            {item.locked && (
-              <span className="ml-auto text-muted" title="Add-on: ask us to switch it on">
-                <Icon name="lock" className="size-[14px]" />
-              </span>
-            )}
-          </Link>
-        );
-      })}
+      {groups.map((group) => (
+        <div key={group.label ?? group.items[0]?.href} className="p-navg">
+          {group.label && <div className="p-navg__l">{group.label}</div>}
+          {group.items.map((item) => {
+            const active = (item.exact ? pathname === item.href : under(item.href)) || Boolean(item.also?.some(under));
+            const inner = (
+              <>
+                <span className="p-nav__bar" aria-hidden="true" />
+                <span className="p-nav__t">{item.label}</span>
+                {!!item.badge && (
+                  <span className="p-nav__badge" key={item.badge}>
+                    {item.badge}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                )}
+                {item.locked && <KitIcon name="lock" className="size-[13px] text-muted" />}
+                {item.tag && <span className="p-nav__tag">{item.tag}</span>}
+              </>
+            );
+            return item.newTab ? (
+              <a key={item.href} href={item.href} target="_blank" rel="noopener" className="p-nav">
+                {inner}
+              </a>
+            ) : (
+              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className="p-nav">
+                {inner}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </>
   );
 }

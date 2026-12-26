@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { setInvoiceStatusAction } from "@/app/actions";
-import { formatDate, formatMoney, invoiceStatusLabel } from "@/lib/format";
-import { Card, Empty, Pill } from "@/components/ui";
+import { formatDate, formatMoney } from "@/lib/format";
+import { invoiceState, isPartPaid } from "@/lib/billing";
+import { Tag } from "@/components/portal";
+import { Empty } from "@/components/ui";
 import type { InvoiceStatus } from "@/db/schema";
 
 type Invoice = {
@@ -31,69 +34,62 @@ export function InvoiceTable({
   /** Invoice numbers with an online payment on its way (src/lib/data/online-pay.ts). */
   processing?: string[];
 }) {
-  if (invoices.length === 0) {
-    return (
-      <Card>
-        <Empty>No invoices yet.</Empty>
-      </Card>
-    );
-  }
+  if (invoices.length === 0) return <Empty>No invoices yet.</Empty>;
   return (
-    <Card className="overflow-x-auto p-0">
-      <table className="w-full min-w-[560px] border-collapse">
+    <div className="p-scroll" tabIndex={0} role="region" aria-label="Invoices">
+      <table className="p-table">
         <thead>
-          <tr className="text-left text-xs tracking-wide text-muted uppercase">
-            <th className="px-6 py-3.5 font-semibold">Invoice</th>
-            <th className="px-3 py-3.5 font-semibold">Issued</th>
-            <th className="px-3 py-3.5 font-semibold">Due</th>
-            <th className="px-3 py-3.5 font-semibold">Amount</th>
-            <th className="px-6 py-3.5 text-right font-semibold">Status</th>
+          <tr>
+            <th scope="col">Invoice</th>
+            <th scope="col" className="p-issued">Issued</th>
+            <th scope="col">Due</th>
+            <th scope="col">Amount</th>
+            <th scope="col">Status</th>
+            <th scope="col">
+              <span className="sr-only">{admin ? "Change status" : "PDF"}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {invoices.map((inv) => {
-            const overdue = today && inv.status === "sent" && inv.dueOn < today;
-            const partPaid = inv.status === "sent" && (inv.paidCents ?? 0) > 0;
-            const status =
-              inv.status === "sent" && processing.includes(inv.number)
-                ? { label: "Processing", tone: "info" as const }
-                : overdue
-              ? { label: "Overdue", tone: "warn" as const }
-              : partPaid
-                ? { label: "Part paid", tone: "info" as const }
-                : invoiceStatusLabel[inv.status];
+            const status = invoiceState(inv, today, processing);
             const next = admin ? nextStatus[inv.status] : undefined;
             return (
-              <tr key={inv.id} className="border-t border-subtle">
-                <td className="px-6 py-3.5">
-                  <div className="font-medium">{inv.number}</div>
-                  {inv.description && <div className="text-[13px] text-muted">{inv.description}</div>}
-                </td>
-                <td className="px-3 py-3.5 text-muted">{formatDate(inv.issuedOn)}</td>
-                <td className="px-3 py-3.5 text-muted">{formatDate(inv.dueOn)}</td>
-                <td className="px-3 py-3.5">
+              <tr key={inv.id}>
+                <th scope="row">
+                  <b>{inv.number}</b>
+                  {inv.description && <small>{inv.description}</small>}
+                </th>
+                <td className="p-issued">{formatDate(inv.issuedOn)}</td>
+                <td>{formatDate(inv.dueOn)}</td>
+                <td>
                   {formatMoney(inv.amountCents)}
-                  {partPaid && <div className="text-[13px] text-muted">{formatMoney(inv.amountCents - inv.paidCents!)} left</div>}
+                  {isPartPaid(inv) && <small>{formatMoney(inv.amountCents - inv.paidCents!)} left</small>}
                 </td>
-                <td className="px-6 py-3.5 text-right">
-                  <div className="flex items-center justify-end gap-3">
-                    {next && (
-                      <form action={setInvoiceStatusAction}>
-                        <input type="hidden" name="invoiceId" value={inv.id} />
-                        <input type="hidden" name="status" value={next.to} />
-                        <button type="submit" className="cursor-pointer text-[13px] font-medium text-accent hover:underline">
-                          {next.label}
-                        </button>
-                      </form>
-                    )}
-                    <Pill tone={status.tone}>{status.label}</Pill>
-                  </div>
+                <td>
+                  <Tag tone={status.tone}>{status.label}</Tag>
+                </td>
+                <td>
+                  {next && (
+                    <form action={setInvoiceStatusAction}>
+                      <input type="hidden" name="invoiceId" value={inv.id} />
+                      <input type="hidden" name="status" value={next.to} />
+                      <button type="submit" className="cursor-pointer text-[13px] font-medium text-accent hover:underline">
+                        {next.label}
+                      </button>
+                    </form>
+                  )}
+                  {!admin && (
+                    <Link href={`/portal/billing/invoice/${encodeURIComponent(inv.number)}`} className="p-pdf" aria-label={`Invoice ${inv.number}, print or save as PDF`}>
+                      PDF
+                    </Link>
+                  )}
                 </td>
               </tr>
             );
           })}
         </tbody>
       </table>
-    </Card>
+    </div>
   );
 }

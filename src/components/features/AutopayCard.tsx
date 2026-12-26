@@ -1,6 +1,6 @@
 import { AUTOPAY_DISCOUNT, autopayDay, autopayMonthly, nextMonthly } from "@/lib/billing";
 import { formatDate, formatMoney } from "@/lib/format";
-import { KitCard, KitPill } from "@/components/kit";
+import { Panel } from "@/components/portal";
 
 type Autopay = { status: "setting_up" | "verifying" | "active" | "off"; label: string; problem: string };
 type Due = { number: string; dueOn: string; leftCents: number };
@@ -27,14 +27,19 @@ export function AutopayCard({ autopay, monthlyCents, open, covered, today, testM
   const monthly = nextMonthly(today);
 
   return (
-    <KitCard id="autopay"
-      c="violet"
-      icon="check"
-      title="Autopay"
-      sub={on ? `On, with your ${autopay.label}` : autopay.status === "verifying" ? "Verifying your bank account" : `Save ${PCT} on your monthly fee`}
-      span="k-s12"
-      end={on ? <KitPill tone="good">On</KitPill> : autopay.status === "verifying" ? <KitPill tone="jay">Verifying</KitPill> : undefined}
-      still
+    <Panel
+      id="autopay"
+      className={on ? "p-card--tint" : ""}
+      title={
+        on ? (
+          <>
+            <i className="p-live" aria-hidden="true" /> Autopay is on
+          </>
+        ) : (
+          "Autopay"
+        )
+      }
+      sub={on ? `with your ${autopay.label}` : autopay.status === "verifying" ? "Verifying your bank account" : `Save ${PCT} on your monthly fee`}
     >
       {on ? (
         <>
@@ -64,7 +69,7 @@ export function AutopayCard({ autopay, monthlyCents, open, covered, today, testM
             </form>
           </div>
           <details className="mt-3">
-            <summary className="k-note cursor-pointer">Turn off autopay</summary>
+            <summary className="k-note cursor-pointer py-3">Turn off autopay</summary>
             <p className="k-note mt-2">
               You&apos;ll pay each invoice yourself from this page{saving > 0 ? `, and the ${PCT} discount ends from your next monthly invoice` : ""}. Your saved{" "}
               {autopay.label} is removed.
@@ -112,6 +117,6 @@ export function AutopayCard({ autopay, monthlyCents, open, covered, today, testM
           {autopay.problem}
         </p>
       )}
-    </KitCard>
+    </Panel>
   );
 }

@@ -81,7 +81,7 @@ export async function saveTodo(viewer: Viewer, clientId: string, input: TodoInpu
     kind: "todo",
     title: `New to-do for you: ${values.title}`,
     body: values.dueOn ? `Please do it by ${formatDate(values.dueOn)}.` : values.why,
-    href: "/portal/todos",
+    href: "/portal#needs-you",
   });
   return row!.id;
 }

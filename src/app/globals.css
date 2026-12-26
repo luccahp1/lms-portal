@@ -3,6 +3,7 @@
    scripts/sync_kit.py there copies it into src/kit. Never edit src/kit by hand. */
 @import "../kit/tokens.css";
 @import "../kit/kit.css";
+@import "./portal.css";
 
 @font-face {
   font-family: "Departure Mono";
@@ -19,7 +20,7 @@
   --color-subtle: var(--surface-2);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
-  --color-muted: var(--ink-3);
+  --color-muted: var(--p-quiet);
   --color-accent: var(--forest);
   --color-good: var(--good);
   --color-good-bg: color-mix(in srgb, var(--good) 12%, var(--surface));
@@ -55,13 +56,26 @@ h3 {
   outline-offset: 2px;
 }
 
-/* Reports print as a clean page ("Save as PDF"): no menu, top band or buttons. */
+/* Reports and invoices print as one clean page: no menu, top band or buttons. */
 @media print {
+  @page {
+    size: letter;
+    margin: 12mm;
+  }
   .k-band,
   .k-side,
   .k-go,
-  .k-scrim {
+  .k-scrim,
+  .p-link,
+  .p-toasts,
+  .k-main .k-btn,
+  .k-main select {
     display: none !important;
+  }
+  body,
+  .k-shell,
+  .k-main {
+    background: none !important;
   }
   .k-shell,
   .k-main {
@@ -69,12 +83,33 @@ h3 {
     padding: 0 !important;
     margin: 0 !important;
   }
-  .k-card {
+  .k-card,
+  .p-card {
     break-inside: avoid;
     box-shadow: none !important;
   }
   .k-reveal {
     opacity: 1 !important;
     transform: none !important;
+  }
+  /* The month's report on a single sheet. */
+  .p-col {
+    max-width: none;
+  }
+  .p-col:has(.p-three) {
+    zoom: 0.5;
+    gap: 14px;
+  }
+  .p-col .p-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .p-col .p-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .p-col .p-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .p-bars i {
+    print-color-adjust: exact;
   }
 }

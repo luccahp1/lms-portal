@@ -18,7 +18,7 @@ export function RequestDetail({ data, viewerRole, backHref }: { data: Data; view
 
   return (
     <>
-      <Link href={backHref} className="text-accent hover:underline">
+      <Link href={backHref} className="inline-flex min-h-11 items-center self-start text-accent hover:underline">
         ← All requests
       </Link>
       <Card className="flex flex-col gap-4">
@@ -83,7 +83,7 @@ export function RequestDetail({ data, viewerRole, backHref }: { data: Data; view
 
         {viewerRole === "client" && request.status === "review" && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warn-bg px-4 py-3">
-            <span className="text-warn">This change is ready. Have a look and approve it, or reply below.</span>
+            <span className="font-semibold text-ink">This change is ready. Have a look and approve it, or reply below.</span>
             <form action={approveRequestAction}>
               <input type="hidden" name="requestId" value={request.id} />
               <Button type="submit">Approve</Button>

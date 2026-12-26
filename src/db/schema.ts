@@ -86,6 +86,13 @@ export const clients = pgTable(
     // Whether the client gets "new in your portal" announcement emails (docs/client-emails.md).
     // Billing and report emails don't check this: they are about the client's own account.
     updateEmails: boolean("update_emails").notNull().default(true),
+    // Contact details the client keeps up to date themselves (portal Settings).
+    phone: text("phone").notNull().default(""),
+    billingEmail: text("billing_email").notNull().default(""),
+    // "What this means" under the numbers on their Home, written by us (set_home_summary). Hidden
+    // when empty, and once homeSummaryAt is too old to still describe the last 30 days.
+    homeSummary: text("home_summary").notNull().default(""),
+    homeSummaryAt: timestamp("home_summary_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("clients_agency_idx").on(t.agencyId)],
@@ -108,6 +115,8 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     // When this person last opened the notifications bell. Newer notifications make it glow.
     notificationsSeenAt: timestamp("notifications_seen_at", { withTimezone: true }),
+    // Simple view: fewer pages and bigger type. Per login, whichever company they are looking at.
+    simpleView: boolean("simple_view").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_email_idx").on(t.email)],
@@ -255,6 +264,8 @@ export const requests = pgTable(
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    // When the client approved it. Undo works for a short while after this (src/lib/data/needs.ts).
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
   },
   (t) => [index("requests_client_idx").on(t.clientId, t.createdAt)],
 );
@@ -285,6 +296,18 @@ export const messages = pgTable(
   (t) => [index("messages_client_idx").on(t.clientId, t.createdAt)],
 );
 
+// Up to when each person has read a company's messages: agency messages newer than this are unread.
+// Per person and company, so an owner of two businesses keeps the two apart.
+export const messageReads = pgTable(
+  "message_reads",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
+);
+
 export const files = pgTable(
   "files",
   {
@@ -297,6 +320,8 @@ export const files = pgTable(
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     approval: fileApproval("approval").notNull().default("none"),
+    // When the client approved it or asked for changes.
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
     // "" for ordinary files, "brand" for the client's brand kit (business card, logos).
     folder: text("folder").notNull().default(""),
     createdAt: createdAt(),
@@ -624,6 +649,42 @@ export const emailSends = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("email_sends_client_kind_key_idx").on(t.clientId, t.kind, t.key)],
+);
+
+// "Coming up" on the client's Work page: what we have planned for them, written by us.
+export const plannedStatus = pgEnum("planned_status", ["in_progress", "scheduled", "waiting_client"]);
+
+export const plannedWork = pgTable(
+  "planned_work",
+  {
+    id: id(),
+    agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id").notNull().references(() => clients.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    note: text("note").notNull().default(""),
+    status: plannedStatus("status").notNull().default("scheduled"),
+    // Loose on purpose: "This week", "January".
+    whenLabel: text("when_label").notNull().default(""),
+    sort: integer("sort").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    // Finished: off the list, and written to the work log.
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [index("planned_work_client_idx").on(t.clientId, t.sort)],
+);
+
+// Which client emails a person switched off in Settings. No row = on.
+export const emailPrefs = pgTable(
+  "email_prefs",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    // A key from EMAIL_PREFS in src/lib/data/email-prefs.ts.
+    kind: text("kind").notNull(),
+    on: boolean("on").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind] })],
 );
 
 export type User = typeof users.$inferSelect;

@@ -40,6 +40,7 @@ import { inFlight } from "./online-pay";
 import { assertAdmin, resolveClientId, type Viewer } from "./viewer";
 import { notifyClient } from "./notifications";
 import { loginsByClient } from "./companies";
+import { switchedOff, type EmailPref } from "./email-prefs";
 
 export type EmailKind = "billing" | "due_soon" | "autopay_failed" | "report" | "update";
 
@@ -81,13 +82,13 @@ export type PlannedEmail = {
   after?: () => Promise<void>;
 };
 
-type Person = { email: string; name: string };
+type Person = { userId: string; email: string; name: string };
 
 /** Who hears about a client's account: its active portal logins. */
 async function recipientsByClient(clientIds: string[]): Promise<Map<string, Person[]>> {
   const out = new Map<string, Person[]>();
   for (const [clientId, people] of await loginsByClient(clientIds)) {
-    const ok = people.filter((p) => p.email.includes("@")).map(({ email, name }) => ({ email, name }));
+    const ok = people.filter((p) => p.email.includes("@"));
     if (ok.length) out.set(clientId, ok);
   }
   return out;
@@ -125,6 +126,7 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
   const withPeople = all.filter((c) => people.has(c.id));
   if (!withPeople.length) return out;
   const ids = withPeople.map((c) => c.id);
+  const off = await switchedOff([...people.values()].flat().map((p) => p.userId));
   const copies = new Map<string, Partial<Record<TemplateKind, Copy>>>();
   for (const a of new Set(withPeople.map((c) => c.agencyId))) copies.set(a, await copiesFor(a));
 
@@ -158,9 +160,11 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
   return out;
 
   async function planClient(c: (typeof withPeople)[number]) {
-    const to = people.get(c.id)!;
-    const names = to.map((p) => p.name);
-    const emails = to.map((p) => p.email);
+    const everyone = people.get(c.id)!;
+    /** The people here who want this email (Settings > Emails). */
+    const wanting = (kind: EmailPref) => everyone.filter((p) => !off(p.userId, kind));
+    const names = (to: Person[]) => to.map((p) => p.name);
+    const emails = (to: Person[]) => to.map((p) => p.email);
     const ap = autopays.find((a) => a.clientId === c.id);
     const mine = pays.filter((p) => p.clientId === c.id);
     const covered = new Set(mine.filter(inFlight).flatMap((p) => p.invoiceNumbers));
@@ -173,7 +177,8 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
 
     // The month's invoice is out.
     const fresh = owed.filter((i) => i.issuedOn.startsWith(month));
-    if (fresh.length && open(c.id, "billing", month)) {
+    const billTo = wanting("billing");
+    if (fresh.length && billTo.length && open(c.id, "billing", month)) {
       const lines: BillingLine[] = owed.map((i) => ({
         number: i.number,
         description: i.description,
@@ -187,10 +192,10 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
         client: c.name,
         kind: "billing",
         key: month,
-        to: emails,
+        to: emails(billTo),
         detail: { invoices: owed.map((i) => i.number) },
         mail: billingEmail({
-          names,
+          names: names(billTo),
           month,
           today,
           lines,
@@ -213,7 +218,10 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
     for (const i of owed) {
       if (today < addDays(i.dueOn, -REMIND_DAYS_BEFORE) || today >= i.dueOn) continue;
       // The billing email lists every open invoice, so one that just went (or goes now) is reminder enough.
-      if (billedJustNow.has(i.number) || out.some((o) => o.clientId === c.id && o.kind === "billing")) continue;
+      // People who don't get the billing email were told nothing, so they still get this one.
+      const told = billedJustNow.has(i.number) || out.some((o) => o.clientId === c.id && o.kind === "billing");
+      const remind = wanting("due_soon").filter((p) => !told || off(p.userId, "billing"));
+      if (!remind.length) continue;
       if (!open(c.id, "due_soon", i.number)) continue;
       // A recent failed automatic charge gets its own email, which already asks them to pay.
       if (mine.some((p) => p.status === "failed" && p.autoInvoice === i.number && at.getTime() - p.updatedAt.getTime() <= REMIND_DAYS_BEFORE * 86_400_000)) continue;
@@ -224,10 +232,10 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
         client: c.name,
         kind: "due_soon",
         key: i.number,
-        to: emails,
+        to: emails(remind),
         detail: { invoice: i.number, leftCents: leftOn(i), autopay: auto },
         mail: dueSoonEmail({
-          names,
+          names: names(remind),
           invoice: { number: i.number, description: i.description, dueOn: i.dueOn, amountCents: i.amountCents, leftCents: leftOn(i) },
           autopay: auto ? { on: autopayDay(i.dueOn), label } : null,
           billingUrl,
@@ -237,7 +245,7 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
       });
     }
 
-    // An automatic charge failed: they have to pay it themselves.
+    // An automatic charge failed: they have to pay it themselves. Nobody can switch this one off.
     for (const p of mine) {
       if (p.status !== "failed" || !p.autoInvoice || at.getTime() - p.updatedAt.getTime() > REMIND_DAYS_BEFORE * 86_400_000) continue;
       const inv = owed.find((i) => i.number === p.autoInvoice);
@@ -248,10 +256,10 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
         client: c.name,
         kind: "autopay_failed",
         key: p.id,
-        to: emails,
+        to: emails(everyone),
         detail: { invoice: inv.number, problem: p.problem },
         mail: autopayFailedEmail({
-          names,
+          names: names(everyone),
           invoice: { number: inv.number, description: inv.description, dueOn: inv.dueOn, leftCents: leftOn(inv) },
           label: ap?.label || "your saved card or bank account",
           problem: p.problem,
@@ -273,15 +281,17 @@ export async function planClientEmails(at: Date = new Date(), only?: { agencyId:
         if (sent.some((s) => s.clientId === c.id && s.kind === "report" && s.key === m && s.status === "sent")) await markEmailed();
         continue;
       }
+      const readers = wanting("report");
+      if (!readers.length) continue;
       out.push({
         agencyId: c.agencyId,
         clientId: c.id,
         client: c.name,
         kind: "report",
         key: m,
-        to: emails,
+        to: emails(readers),
         detail: { month: m },
-        mail: reportEmail({ names, month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/reports?month=${m}`, clientName: c.name, copy: copy.report }),
+        mail: reportEmail({ names: names(readers), month: m, highlights: r.data.highlights ?? [], reportUrl: `${appUrl()}/portal/results?month=${m}`, clientName: c.name, copy: copy.report }),
         after: markEmailed,
       });
     }
@@ -574,7 +584,7 @@ export async function previewEmail(agencyId: string, kind: TemplateKind, copy: C
       if (!r) return sample("has no published report yet");
       const m = String(r.month).slice(0, 7);
       const highlights = r.data.highlights?.length ? r.data.highlights : SAMPLE_HIGHLIGHTS;
-      return real(reportEmail({ names, month: m, highlights, reportUrl: `${portal}/portal/reports?month=${m}`, clientName: c.name, copy }));
+      return real(reportEmail({ names, month: m, highlights, reportUrl: `${portal}/portal/results?month=${m}`, clientName: c.name, copy }));
     }
     case "update":
       return real(

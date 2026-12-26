@@ -23,11 +23,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       agencyName={agency.name}
       subtitle="Agency admin"
       identity={{ title: viewer.name, detail: viewer.email }}
-      nav={[
-        { href: "/admin", label: "Clients", icon: "clients", exact: true },
-        { href: "/admin/requests", label: "Request inbox", icon: "requests", badge: open.filter((r) => r.status === "received").length },
-        { href: "/admin/signups", label: "Sign-ups", icon: "signups", badge: pending.length },
-      ]}
+      nav={[{ label: "Agency", items: [
+        { href: "/admin", label: "Clients", exact: true },
+        { href: "/admin/requests", label: "Request inbox", badge: open.filter((r) => r.status === "received").length },
+        { href: "/admin/signups", label: "Sign-ups", badge: pending.length },
+      ] }]}
     >
       <LiveRefresh />
       {children}

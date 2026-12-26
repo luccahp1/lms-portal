@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { switchCompanyAction } from "@/app/actions";
 import { initials } from "@/lib/format";
@@ -8,13 +10,17 @@ export type Company = { id: string; name: string; current: boolean };
 
 /**
  * The account chip top right, for a login that can open more than one company: it opens a list of
- * them, and picking one reloads the portal as that company (src/lib/data/companies.ts).
+ * them, and picking one reloads the portal as that company (src/lib/data/companies.ts). Settings,
+ * where the chip leads for everyone else, is at the bottom of the list.
  */
 export function CompanySwitcher({ companies, person }: { companies: Company[]; person: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const current = companies.find((c) => c.current) ?? companies[0]!;
 
+  const pathname = usePathname();
+
+  useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -41,8 +47,8 @@ export function CompanySwitcher({ companies, person }: { companies: Company[]; p
       >
         <span className="k-av">{initials(current.name)}</span>
         <span className="k-chip__t">
-          <small>Your account</small>
           <span>{current.name}</span>
+          <small>{person} · Switch company</small>
         </span>
         <svg className="k-chip__car" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M4 6l4 4 4-4" />
@@ -60,6 +66,10 @@ export function CompanySwitcher({ companies, person }: { companies: Company[]; p
               </button>
             </form>
           ))}
+          <Link href="/portal/settings" role="menuitem">
+            <span className="k-av k-av--jay">{initials(person)}</span>
+            <span>Settings</span>
+          </Link>
         </div>
       )}
     </div>

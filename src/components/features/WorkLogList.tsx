@@ -1,24 +1,25 @@
 import { deleteWorkLogAction } from "@/app/actions";
-import { formatDate } from "@/lib/format";
+import { formatDay, today } from "@/lib/format";
 import { Empty } from "@/components/ui";
 
 type Entry = { id: string; title: string; tag: string; doneOn: string };
 
 export function WorkLogList({ entries, canDelete = false }: { entries: Entry[]; canDelete?: boolean }) {
   if (entries.length === 0) return <Empty>Nothing logged yet.</Empty>;
+  const thisYear = today().slice(0, 4);
   return (
-    <ul className="flex flex-col">
+    <ul className="p-list p-timeline">
       {entries.map((e) => (
-        <li key={e.id} className="flex gap-3.5 py-2">
-          <div className="pt-2">
-            <div className="size-2 rounded-full bg-accent" />
-          </div>
-          <div className="flex flex-1 flex-col leading-snug">
-            <span>{e.title}</span>
-            <span className="text-xs text-muted">
-              {formatDate(e.doneOn)} · {e.tag}
-            </span>
-          </div>
+        <li key={e.id}>
+          <time dateTime={e.doneOn}>{formatDay(e.doneOn)}</time>
+          <i className="p-dot p-dot--good" aria-hidden="true" />
+          <span className="p-list__m">
+            <b>{e.title}</b>
+            <small>
+              {e.tag}
+              {!e.doneOn.startsWith(thisYear) && ` · ${e.doneOn.slice(0, 4)}`}
+            </small>
+          </span>
           {canDelete && (
             <form action={deleteWorkLogAction}>
               <input type="hidden" name="entryId" value={e.id} />

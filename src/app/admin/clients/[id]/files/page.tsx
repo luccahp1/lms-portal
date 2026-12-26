@@ -10,7 +10,9 @@ export default async function ClientFiles({ params }: { params: Promise<{ id: st
   return (
     <>
       <UploadForm clientId={id} allowApproval allowBrand />
-      <FileList files={files} viewerRole="agency_admin" />
+      <section className="p-card">
+        <FileList files={files} viewerRole="agency_admin" />
+      </section>
     </>
   );
 }

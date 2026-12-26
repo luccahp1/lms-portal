@@ -1,4 +1,4 @@
-import type { FileApproval, InvoiceStatus, RequestStatus } from "@/db/schema";
+import type { FileApproval, RequestStatus } from "@/db/schema";
 
 export type Tone = "good" | "warn" | "info" | "neutral";
 
@@ -7,12 +7,6 @@ export const requestStatusLabel: Record<RequestStatus, { label: string; tone: To
   in_progress: { label: "In progress", tone: "info" },
   review: { label: "Ready for review", tone: "warn" },
   done: { label: "Done", tone: "good" },
-};
-
-export const invoiceStatusLabel: Record<InvoiceStatus, { label: string; tone: Tone }> = {
-  draft: { label: "Draft", tone: "neutral" },
-  sent: { label: "Due", tone: "warn" },
-  paid: { label: "Paid", tone: "good" },
 };
 
 export const fileApprovalLabel: Record<FileApproval, { label: string; tone: Tone } | null> = {
@@ -31,6 +25,20 @@ export function formatDate(value: Date | string) {
     return new Date(`${value}T12:00:00Z`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   }
   return value.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric", timeZone: TIME_ZONE });
+}
+
+/** "Jan 14": for dates close to today, where the year is noise. */
+export function formatDay(value: Date | string) {
+  return formatDate(value).replace(/,? \d{4}$/, "");
+}
+
+/** "12 min ago", "3 hours ago", else the day. */
+export function formatAgo(value: Date, now = Date.now()) {
+  const minutes = Math.round((now - value.getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `${hours} hour${hours === 1 ? "" : "s"} ago` : formatDay(value);
 }
 
 export function formatDateTime(value: Date) {

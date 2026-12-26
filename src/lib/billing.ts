@@ -3,6 +3,8 @@
 // 30 days may be charged 2% a month. The FAQ text is shared with LMS Dash (src/kit/billing-faq.json,
 // synced from lms-dash app/static/kit).
 import faq from "@/kit/billing-faq.json";
+import type { TagTone } from "@/components/portal";
+import type { InvoiceStatus } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
 
 export const INVOICE_DAY = 1;
@@ -34,6 +36,13 @@ export function nextMonthly(today: string) {
   return { invoiceOn: iso(first), dueOn: iso(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), DUE_DAY))) };
 }
 
+/** The next monthly invoice: what it comes to, when it goes out, and the day it is due or autopay pays it. */
+export function nextInvoice(monthlyCents: number | null, autopayOn: boolean, today: string) {
+  if (!monthlyCents) return null;
+  const { invoiceOn, dueOn } = nextMonthly(today);
+  return { cents: autopayOn ? autopayMonthly(monthlyCents) : monthlyCents, invoiceOn, dueOn, paysOn: autopayOn ? autopayDay(dueOn) : null };
+}
+
 function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 }
@@ -43,6 +52,23 @@ export function lateFees(open: { number: string; dueOn: string; leftCents: numbe
   const late = open.filter((i) => daysBetween(i.dueOn, today) > LATE_AFTER_DAYS);
   const cents = late.reduce((s, i) => s + i.leftCents, 0);
   return { late, cents, perMonthCents: Math.round(cents * LATE_RATE) };
+}
+
+type Standing = { number: string; status: InvoiceStatus; paidCents?: number; dueOn: string };
+
+export const isPartPaid = (inv: Pick<Standing, "status" | "paidCents">) => inv.status === "sent" && (inv.paidCents ?? 0) > 0;
+
+/** Where an invoice stands, in a word. */
+export function invoiceState(
+  inv: Standing,
+  today?: string,
+  processing: string[] = [],
+): { label: string; tone: TagTone } {
+  if (inv.status === "draft") return { label: "Draft", tone: "mute" };
+  if (inv.status === "paid") return { label: "Paid", tone: "good" };
+  if (processing.includes(inv.number)) return { label: "Processing", tone: "jay" };
+  if (today && inv.dueOn < today) return { label: "Overdue", tone: "coral" };
+  return isPartPaid(inv) ? { label: "Part paid", tone: "jay" } : { label: "Due", tone: "amber" };
 }
 
 export function faqItems(monthlyCents: number | null | undefined) {
