@@ -91,3 +91,23 @@ describe("send_document_email", () => {
     expect(html).toContain("Line one<br>Line two");
   });
 });
+
+describe("send_team_email", () => {
+  const note = { subject: "Quote request: Lee Plumbing", message: "Sam Lee asked for a quote.\n\nPhone: 519 555 0100", replyTo: "sam@leeplumbing.test" };
+
+  it("goes to hello@ only and answers to the person who asked", async () => {
+    const { admin } = await makeAgency();
+    const out = (await callTool(admin, "send_team_email", { ...note, to: ["owner@client.test"] })) as { isError?: boolean };
+    expect(out.isError).toBeFalsy();
+    expect(catcher.messages).toHaveLength(1);
+    expect(catcher.messages[0]!.to).toEqual(["hello@londonmarketingsolutions.ca"]);
+    expect(catcher.messages[0]!.raw).toMatch(/Reply-To: sam@leeplumbing\.test/i);
+    expect(catcher.messages[0]!.text).toContain("519 555 0100");
+  });
+
+  it("refuses a client login", async () => {
+    const { clientA } = await makeAgency();
+    expect(JSON.stringify(await callTool(clientA.viewer, "send_team_email", note))).toMatch(/isError|admin|Forbidden/i);
+    expect(catcher.messages).toHaveLength(0);
+  });
+});

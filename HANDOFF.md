@@ -1,5 +1,12 @@
 # Handoff
 
+## 2026-12-30: Website quote requests reach our inbox
+
+`send_team_email` (`src/lib/data/document-emails.ts`) sends a plain note to hello@ and nowhere else: the
+recipient is fixed in code, the caller only gives a subject, a message and who Reply goes to. LMS Dash
+calls it for every quote form request (lms-dash docs/website-leads.md). Deploy this before Dash; until then
+Dash saves the lead and logs that the email failed. No migration. Tests: `tests/document-emails.test.ts`.
+
 ## 2026-12-26: Portal v2 (deployed 63db383, 17:48 UTC; backups *.20261226-174703.pre-portal-v2)
 
 Brief: `design/portal-v2-brief.md`. Approved design: `design/portal-v2.dc.html`. What each part covers:

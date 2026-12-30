@@ -6,7 +6,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 // (scripts/mail-catcher.ts) instead. With no SMTP_HOST set nothing is sent.
 
 export type Attachment = { filename: string; content: Buffer; contentType?: string };
-export type Mail = { to: string[]; cc?: string[]; subject: string; html: string; text: string; attachments?: Attachment[] };
+export type Mail = { to: string[]; cc?: string[]; replyTo?: string; subject: string; html: string; text: string; attachments?: Attachment[] };
 
 export const DEFAULT_FROM = "London Marketing Solutions <hello@londonmarketingsolutions.ca>";
 
@@ -55,7 +55,7 @@ export async function sendMail(mail: Mail): Promise<void> {
   if (!mail.to.length) throw new Error("No one to send to.");
   await transport(cfg).sendMail({
     from: cfg.from,
-    replyTo: cfg.replyTo,
+    replyTo: mail.replyTo || cfg.replyTo,
     to: mail.to,
     cc: mail.cc?.length ? mail.cc : undefined,
     subject: mail.subject,

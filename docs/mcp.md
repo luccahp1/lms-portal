@@ -45,6 +45,7 @@ or `destructiveHint` so clients can ask before deleting.
 | `list_email_templates` / `get_email_template` | Which emails have edited wording; one email's fields, placeholders and current words |
 | `save_email_template` / `reset_email_template` | Save edited wording (refused with the reason if a placeholder is unknown or a required field is empty); go back to the default |
 | `preview_email_template` | Draw an email with given or saved words, sample numbers or a real client's. Sends nothing |
+| `send_team_email` | A plain note to hello@ only. LMS Dash calls it for each website quote request |
 | `send_test_email` / `save_email_draft` | One copy to hello@ only, or a draft in hello@'s Gmail. Neither writes to `email_sends` |
 | `list_request_activity` | Requests changed since a time, with comments (Dash resync) |
 | `delete_request` | Remove a test or spam ticket |

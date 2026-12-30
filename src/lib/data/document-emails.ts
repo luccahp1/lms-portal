@@ -1,6 +1,7 @@
 import { richHtml, signatureHtml, signatureText, type Signature } from "@/lib/email/layout";
 import { escHtml, parseRich, richText } from "@/lib/email/rich";
 import { sendMail } from "@/lib/email/send";
+import { TEST_TO as TEAM_INBOX } from "./automation-admin";
 import { assertAdmin, type Viewer } from "./viewer";
 
 // An estimate or invoice emailed from LMS Dash's Send button (lms-dash docs/invoices.md). Dash
@@ -63,4 +64,12 @@ export async function sendDocumentEmail(viewer: Viewer, mail: DocumentEmail) {
     attachments: [{ filename: mail.attachment.filename, content, contentType: "application/pdf" }],
   });
   return { sent: true, to: mail.to, cc: mail.cc ?? [], subject: mail.subject };
+}
+
+/** A plain note to our own inbox (a website quote request). The recipient is fixed, so it can never reach a client. */
+export async function sendTeamEmail(viewer: Viewer, note: { subject: string; message: string; replyTo?: string }) {
+  assertAdmin(viewer);
+  const subject = note.subject.replace(/\s+/g, " ");
+  await sendMail({ to: [TEAM_INBOX], replyTo: note.replyTo, subject, html: letterHtml(note.message), text: note.message });
+  return { sent: true, to: TEAM_INBOX, subject };
 }

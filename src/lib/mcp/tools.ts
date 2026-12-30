@@ -423,6 +423,17 @@ export const tools: Tool[] = [
     run: (viewer, mail) => documentEmails.sendDocumentEmail(viewer, mail),
   }),
   tool({
+    name: "send_team_email",
+    description:
+      "A plain note to our own inbox, hello@londonmarketingsolutions.ca, and nowhere else. LMS Dash uses it when someone sends the website's quote form. replyTo is the person who wrote, so Reply answers them.",
+    input: z.object({
+      subject: z.string().trim().min(1).max(200),
+      message: z.string().trim().min(1).max(20_000).describe("Plain text"),
+      replyTo: z.string().trim().email().optional(),
+    }),
+    run: (viewer, note) => documentEmails.sendTeamEmail(viewer, note),
+  }),
+  tool({
     name: "set_client_update_emails",
     description: "Turn 'new in your portal' announcement emails on or off for a client (e.g. they replied asking to stop). Billing and report emails are not affected.",
     input: z.object({ clientId, on: z.boolean() }),
