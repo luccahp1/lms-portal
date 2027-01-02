@@ -108,7 +108,7 @@ pushed (`balance()` / `leftOn()` rules in `src/lib/data/invoices.ts`). No email 
 
 ## The rules
 
-**Billing email.** LMS Dash starts the month's invoice as a draft on the 1st and a person sends it.
+**Billing email.** LMS Dash makes the month's invoice on the 1st and marks it sent, or leaves a draft for a person to send when something needs a check (lms-dash docs/invoices.md).
 The email waits for that: it goes the first hourly run (from 8 am Toronto time) after the client
 has a sent invoice whose issue date is in the current month, so normally on the 1st. It lists every
 invoice with something still left on it (not just the new one), the total, and when to pay; past-due
